@@ -216,6 +216,14 @@ export function TaskDetailsDrawer({
   const [newSubtaskDeadline, setNewSubtaskDeadline] = useState("");
   const [isSubmittingSubtask, setIsSubmittingSubtask] = useState(false);
 
+  // Edit Subtask inline state
+  const [editingSubtaskId, setEditingSubtaskId] = useState<string | null>(null);
+  const [editingSubtaskTitle, setEditingSubtaskTitle] = useState("");
+  const [editingSubtaskAssigneeIds, setEditingSubtaskAssigneeIds] = useState<string[]>([]);
+  const [editingSubtaskDeadline, setEditingSubtaskDeadline] = useState("");
+  const [editingSubtaskOriginalDeadline, setEditingSubtaskOriginalDeadline] = useState("");
+  const [isSavingSubtask, setIsSavingSubtask] = useState(false);
+
   // Inline Description Edit
   const [isEditingDesc, setIsEditingDesc] = useState(false);
   const [descValue, setDescValue] = useState("");
@@ -445,19 +453,67 @@ export function TaskDetailsDrawer({
     }
   };
 
-  // Cancel Subtask
-  const handleCancelSubtask = async (subtaskId: string) => {
+  // Start editing a subtask inline
+  const startEditingSubtask = (st: NonNullable<FullTaskDetails["subtasks"]>[number]) => {
+    const formattedDeadline = st.deadline
+      ? new Intl.DateTimeFormat("en-CA", {
+          timeZone: "Asia/Tbilisi",
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+        }).format(new Date(st.deadline))
+      : "";
+    setEditingSubtaskId(st.id);
+    setEditingSubtaskTitle(st.title);
+    setEditingSubtaskAssigneeIds(
+      (st.assignments || []).map((a) => a.user?.id).filter((id): id is string => Boolean(id))
+    );
+    setEditingSubtaskDeadline(formattedDeadline);
+    setEditingSubtaskOriginalDeadline(formattedDeadline);
+  };
+
+  const cancelEditingSubtask = () => {
+    setEditingSubtaskId(null);
+    setEditingSubtaskTitle("");
+    setEditingSubtaskAssigneeIds([]);
+    setEditingSubtaskDeadline("");
+    setEditingSubtaskOriginalDeadline("");
+  };
+
+  // Save edited Subtask
+  const handleUpdateSubtask = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingSubtaskId || !editingSubtaskTitle.trim()) return;
+
+    setIsSavingSubtask(true);
+    setError(null);
     try {
-      const res = await fetch(`/api/subtasks/${subtaskId}`, {
+      const payload: Record<string, unknown> = {
+        title: editingSubtaskTitle.trim(),
+        assigneeIds: editingSubtaskAssigneeIds,
+      };
+      if (editingSubtaskDeadline !== editingSubtaskOriginalDeadline) {
+        payload.deadline = editingSubtaskDeadline
+          ? new Date(editingSubtaskDeadline).toISOString()
+          : null;
+      }
+
+      const res = await fetch(`/api/subtasks/${editingSubtaskId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: SubtaskStatus.CANCELLED }),
+        body: JSON.stringify(payload),
       });
-      if (!res.ok) throw new Error("საბტასკის გაუქმება ვერ მოხერხდა");
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "ქვე-დავალების განახლება ვერ მოხერხდა");
+      }
+      cancelEditingSubtask();
       await refreshTaskDetails();
       onTaskUpdated();
     } catch (err: unknown) {
       setError((err as Error).message);
+    } finally {
+      setIsSavingSubtask(false);
     }
   };
 
@@ -1866,96 +1922,177 @@ export function TaskDetailsDrawer({
                     {/* Subtasks List */}
                     {allSubtasks.length > 0 && (
                       <div className="space-y-2">
-                        {allSubtasks.map((st) => (
-                          <div
-                            key={st.id}
-                            className={`flex items-start justify-between gap-2 p-2.5 rounded-xl border text-xs transition-colors ${
-                              st.status === SubtaskStatus.DONE
-                                ? "bg-emerald-50/40 border-emerald-200/60"
-                                : st.status === SubtaskStatus.CANCELLED
-                                ? "bg-stone-50 border-stone-200 opacity-50 line-through"
-                                : "bg-white border-stone-200/80 hover:border-stone-300"
-                            }`}
-                          >
-                            <div className="flex items-start gap-2 flex-1">
-                              <button
-                                onClick={() => handleToggleSubtask(st)}
-                                className="mt-0.5 text-stone-400 hover:text-emerald-600 transition-colors cursor-pointer"
-                              >
-                                {st.status === SubtaskStatus.DONE ? (
-                                  <CheckCircle2
-                                    size={16}
-                                    className="text-emerald-600 fill-emerald-100"
-                                  />
-                                ) : (
-                                  <Circle size={16} />
-                                )}
-                              </button>
+                        {allSubtasks.map((st) =>
+                          editingSubtaskId === st.id ? (
+                            <form
+                              key={st.id}
+                              onSubmit={handleUpdateSubtask}
+                              className="p-3 bg-orange-50/60 border border-orange-200/90 rounded-xl space-y-2.5 text-xs"
+                            >
+                              <input
+                                type="text"
+                                value={editingSubtaskTitle}
+                                onChange={(e) => setEditingSubtaskTitle(e.target.value)}
+                                placeholder="ქვე-დავალების სათაური..."
+                                className="w-full px-2.5 py-1.5 bg-white border border-stone-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500/20 text-stone-900 font-medium"
+                                required
+                                autoFocus
+                              />
 
-                              <div className="flex-1">
-                                <div
-                                  className={`font-semibold ${
-                                    st.status === SubtaskStatus.DONE
-                                      ? "text-stone-500 line-through"
-                                      : "text-stone-900"
-                                  }`}
-                                >
-                                  {st.title}
-                                </div>
-
-                                <div className="flex items-center gap-2 text-[10px] text-stone-500 mt-1 flex-wrap">
-                                  {(st.assignments || []).length > 0 && (
-                                    <div className="flex items-center gap-1 flex-wrap">
-                                      {(st.assignments || []).map((a) => (
-                                        <span
-                                          key={a.user?.id || Math.random()}
-                                          className="px-1.5 py-0.5 rounded-md bg-stone-100 text-stone-700 font-semibold text-[10px] border border-stone-200/80"
-                                        >
-                                          {a.user?.name || "?"}
-                                        </span>
-                                      ))}
-                                    </div>
-                                  )}
-
-                                  {st.deadline && (
-                                    <span className="flex items-center gap-0.5 text-stone-600 font-medium">
-                                      <Calendar size={10} className="text-stone-400" />
-                                      <span>{formatGeorgianDateShort(st.deadline)}</span>
-                                      {st.deadlineLocked && (
-                                        <Lock size={9} className="text-stone-400" />
-                                      )}
-                                    </span>
-                                  )}
-
-                                  {st.status === SubtaskStatus.DONE && st.completedBy && (
-                                    <span className="text-emerald-700 font-medium">
-                                      შესრულდა: {st.completedBy.name}
-                                    </span>
-                                  )}
+                              <div>
+                                <label className="text-[10px] font-bold text-stone-500 block mb-1">
+                                  შემსრულებელი
+                                </label>
+                                <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto p-1.5 bg-white border border-stone-200 rounded-lg">
+                                  {users.map((u) => {
+                                    const selected = editingSubtaskAssigneeIds.includes(u.id);
+                                    return (
+                                      <button
+                                        key={u.id}
+                                        type="button"
+                                        onClick={() =>
+                                          setEditingSubtaskAssigneeIds((prev) =>
+                                            selected
+                                              ? prev.filter((id) => id !== u.id)
+                                              : [...prev, u.id]
+                                          )
+                                        }
+                                        className={`px-2 py-0.5 rounded-md text-[11px] font-semibold transition-all cursor-pointer flex items-center gap-1 border ${
+                                          selected
+                                            ? "bg-orange-600 text-white border-orange-600 shadow-2xs"
+                                            : "bg-stone-50 text-stone-700 border-stone-200 hover:bg-stone-100"
+                                        }`}
+                                      >
+                                        <span>{u.name}</span>
+                                        {selected && <Check size={10} strokeWidth={3} />}
+                                      </button>
+                                    );
+                                  })}
                                 </div>
                               </div>
-                            </div>
 
-                            <div className="flex items-center gap-1 shrink-0">
-                              {st.status !== SubtaskStatus.CANCELLED && (
-                                <button
-                                  onClick={() => handleCancelSubtask(st.id)}
-                                  className="p-1 text-stone-400 hover:text-stone-700 rounded hover:bg-stone-100 transition-colors cursor-pointer"
-                                  title="გაუქმება"
-                                >
-                                  <Ban size={12} />
-                                </button>
+                              {(!st.deadlineLocked || isAdmin) && (
+                                <div className="max-w-xs">
+                                  <label className="text-[10px] font-bold text-stone-500 block mb-1">
+                                    ვადა (არასავალდებულო)
+                                  </label>
+                                  <DatePicker
+                                    value={editingSubtaskDeadline}
+                                    onChange={(val) => setEditingSubtaskDeadline(val)}
+                                    placeholder="აირჩიეთ ვადა"
+                                    size="sm"
+                                  />
+                                </div>
                               )}
-                              <button
-                                onClick={() => handleDeleteSubtask(st.id)}
-                                className="p-1 text-stone-400 hover:text-rose-600 rounded hover:bg-stone-100 transition-colors cursor-pointer"
-                                title="წაშლა"
-                              >
-                                <Trash2 size={12} />
-                              </button>
+
+                              <div className="flex items-center justify-end gap-2 pt-0.5">
+                                <button
+                                  type="button"
+                                  onClick={cancelEditingSubtask}
+                                  className="px-2.5 py-1 border border-stone-200 bg-white text-stone-600 rounded-lg font-semibold hover:bg-stone-50 cursor-pointer"
+                                >
+                                  გაუქმება
+                                </button>
+                                <button
+                                  type="submit"
+                                  disabled={isSavingSubtask || !editingSubtaskTitle.trim()}
+                                  className="px-3 py-1 bg-orange-600 text-white rounded-lg font-semibold hover:bg-orange-700 disabled:opacity-50 cursor-pointer"
+                                >
+                                  {isSavingSubtask ? "ინახება..." : "შენახვა"}
+                                </button>
+                              </div>
+                            </form>
+                          ) : (
+                            <div
+                              key={st.id}
+                              className={`flex items-start justify-between gap-2 p-2.5 rounded-xl border text-xs transition-colors ${
+                                st.status === SubtaskStatus.DONE
+                                  ? "bg-emerald-50/40 border-emerald-200/60"
+                                  : st.status === SubtaskStatus.CANCELLED
+                                  ? "bg-stone-50 border-stone-200 opacity-50 line-through"
+                                  : "bg-white border-stone-200/80 hover:border-stone-300"
+                              }`}
+                            >
+                              <div className="flex items-start gap-2 flex-1">
+                                <button
+                                  onClick={() => handleToggleSubtask(st)}
+                                  className="mt-0.5 text-stone-400 hover:text-emerald-600 transition-colors cursor-pointer"
+                                >
+                                  {st.status === SubtaskStatus.DONE ? (
+                                    <CheckCircle2
+                                      size={16}
+                                      className="text-emerald-600 fill-emerald-100"
+                                    />
+                                  ) : (
+                                    <Circle size={16} />
+                                  )}
+                                </button>
+
+                                <div className="flex-1">
+                                  <div
+                                    className={`font-semibold ${
+                                      st.status === SubtaskStatus.DONE
+                                        ? "text-stone-500 line-through"
+                                        : "text-stone-900"
+                                    }`}
+                                  >
+                                    {st.title}
+                                  </div>
+
+                                  <div className="flex items-center gap-2 text-[10px] text-stone-500 mt-1 flex-wrap">
+                                    {(st.assignments || []).length > 0 && (
+                                      <div className="flex items-center gap-1 flex-wrap">
+                                        {(st.assignments || []).map((a) => (
+                                          <span
+                                            key={a.user?.id || Math.random()}
+                                            className="px-1.5 py-0.5 rounded-md bg-stone-100 text-stone-700 font-semibold text-[10px] border border-stone-200/80"
+                                          >
+                                            {a.user?.name || "?"}
+                                          </span>
+                                        ))}
+                                      </div>
+                                    )}
+
+                                    {st.deadline && (
+                                      <span className="flex items-center gap-0.5 text-stone-600 font-medium">
+                                        <Calendar size={10} className="text-stone-400" />
+                                        <span>{formatGeorgianDateShort(st.deadline)}</span>
+                                        {st.deadlineLocked && (
+                                          <Lock size={9} className="text-stone-400" />
+                                        )}
+                                      </span>
+                                    )}
+
+                                    {st.status === SubtaskStatus.DONE && st.completedBy && (
+                                      <span className="text-emerald-700 font-medium">
+                                        შესრულდა: {st.completedBy.name}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => startEditingSubtask(st)}
+                                  className="p-1 text-stone-400 hover:text-orange-600 rounded hover:bg-stone-100 transition-colors cursor-pointer"
+                                  title="რედაქტირება"
+                                >
+                                  <Edit3 size={12} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteSubtask(st.id)}
+                                  className="p-1 text-stone-400 hover:text-rose-600 rounded hover:bg-stone-100 transition-colors cursor-pointer"
+                                  title="წაშლა"
+                                >
+                                  <Trash2 size={12} />
+                                </button>
+                              </div>
                             </div>
-                          </div>
-                        ))}
+                          )
+                        )}
                       </div>
                     )}
 

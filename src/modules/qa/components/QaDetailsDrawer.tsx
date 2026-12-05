@@ -85,6 +85,7 @@ export function QaDetailsDrawer({
   const [isAddingBlock, setIsAddingBlock] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [blockNotes, setBlockNotes] = useState<Record<string, string>>({});
+  const [isFinishingTest, setIsFinishingTest] = useState(false);
 
   // File upload & preview
   const [isUploadingFile, setIsUploadingFile] = useState(false);
@@ -276,6 +277,41 @@ export function QaDetailsDrawer({
       onClose();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "შეცდომა");
+    }
+  };
+
+  const handleFinishTest = async () => {
+    if (!page || isFinishingTest) return;
+    setIsFinishingTest(true);
+    setError(null);
+    try {
+      for (const st of page.subtasks || []) {
+        const draft = blockNotes[st.id];
+        if (draft !== undefined && draft.trim() !== (st.description || "").trim()) {
+          await fetch(`/api/subtasks/${st.id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ description: draft.trim() || null }),
+          });
+        }
+      }
+
+      const res = await fetch(`/api/tasks/${page.id}/qa-finish`, {
+        method: "POST",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "ტესტის დასრულება ვერ მოხერხდა");
+      }
+
+      setBlockNotes({});
+      await fetchDetails();
+      await onUpdated();
+      setActiveTab("history");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "შეცდომა");
+    } finally {
+      setIsFinishingTest(false);
     }
   };
 
@@ -684,6 +720,43 @@ export function QaDetailsDrawer({
             />
           )}
         </div>
+
+        {/* Sticky Footer */}
+        {page && (
+          <div className="px-6 py-3.5 border-t border-stone-200 bg-stone-50/90 flex items-center justify-between gap-3 shrink-0">
+            <div className="text-[11px] text-stone-600 font-semibold flex items-center gap-3 flex-wrap">
+              <span>
+                მზადაა:{" "}
+                <strong className="text-emerald-700">
+                  {page.subtasks.filter((s) => s.status === SubtaskStatus.DONE).length}
+                </strong>
+              </span>
+              <span>
+                დაზიანებაა:{" "}
+                <strong className="text-rose-600">
+                  {page.subtasks.filter((s) => s.status === SubtaskStatus.CANCELLED).length}
+                </strong>
+              </span>
+              <span className="text-stone-400">
+                სულ: {page.subtasks.length} ბლოკი
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleFinishTest}
+              disabled={isFinishingTest}
+              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-extrabold flex items-center gap-1.5 shadow-2xs transition-colors disabled:opacity-50 cursor-pointer shrink-0"
+            >
+              {isFinishingTest ? (
+                <Loader2 size={14} className="animate-spin" />
+              ) : (
+                <CheckCircle2 size={14} />
+              )}
+              <span>{isFinishingTest ? "სრულდება..." : "ტესტის დასრულება"}</span>
+            </button>
+          </div>
+        )}
       </div>
 
       <ImagePreviewModal
