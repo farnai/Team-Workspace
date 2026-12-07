@@ -18,6 +18,7 @@ import {
   X,
   AlertCircle,
   Folder,
+  CheckSquare,
 } from "lucide-react";
 import Image from "next/image";
 import { formatGeorgianDateShort, isTaskOverdue } from "@/lib/dateUtils";
@@ -62,6 +63,7 @@ interface ProjectsViewProps {
   onOpenNewTask: (defaultProjectId?: string) => void;
   onProjectsUpdated: () => Promise<void>;
   onNavigateToBacklog: (projectId?: string) => void;
+  onNavigateToQa?: (projectId?: string) => void;
 }
 
 const PRESET_COLORS = [
@@ -84,11 +86,12 @@ export function ProjectsView({
   onOpenNewTask,
   onProjectsUpdated,
   onNavigateToBacklog,
+  onNavigateToQa,
 }: ProjectsViewProps) {
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [taskStatusTab, setTaskStatusTab] = useState<"ALL" | "TODO" | "IN_PROGRESS" | "DONE">("ALL");
-  const [taskDepartmentFilter, setTaskDepartmentFilter] = useState<"ALL" | "DEVELOPMENT" | "CONTENT" | "QA">("ALL");
+  const [taskDepartmentFilter, setTaskDepartmentFilter] = useState<"ALL" | "DEVELOPMENT" | "CONTENT">("ALL");
 
   // Project Modal State (Create & Edit)
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -113,10 +116,10 @@ export function ProjectsView({
     return projects.find((p) => p.id === selectedProjectId) || null;
   }, [projects, selectedProjectId]);
 
-  // Tasks of Active Project
+  // Tasks of Active Project (exclude QA tests — QA tests live in Quality Control Matrix)
   const activeProjectTasks = useMemo(() => {
     if (!selectedProjectId) return [];
-    return tasks.filter((t) => t.projectId === selectedProjectId);
+    return tasks.filter((t) => t.projectId === selectedProjectId && t.type !== "QA");
   }, [tasks, selectedProjectId]);
 
   // Filtered Tasks inside Active Project
@@ -315,6 +318,17 @@ export function ProjectsView({
                 <span className="hidden sm:inline">დაფაზე ნახვა</span>
               </button>
 
+              {onNavigateToQa && (
+                <button
+                  onClick={() => onNavigateToQa(activeProject.id)}
+                  className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
+                  title="ამ პროექტის ხარისხის კონტროლი (QA Matrix)"
+                >
+                  <CheckSquare size={13} className="text-emerald-600" />
+                  <span className="hidden sm:inline">ხარისხის კონტროლი</span>
+                </button>
+              )}
+
               {isAdmin && (
                 <button
                   onClick={() => handleOpenEditModal(activeProject)}
@@ -409,13 +423,12 @@ export function ProjectsView({
             <div className="flex items-center gap-2 w-full sm:w-auto">
               <select
                 value={taskDepartmentFilter}
-                onChange={(e) => setTaskDepartmentFilter(e.target.value as "ALL" | "DEVELOPMENT" | "CONTENT" | "QA")}
+                onChange={(e) => setTaskDepartmentFilter(e.target.value as "ALL" | "DEVELOPMENT" | "CONTENT")}
                 className="bg-white border border-stone-200 rounded-xl px-2.5 py-1.5 text-xs font-medium text-stone-700 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer shadow-2xs"
               >
                 <option value="ALL">ყველა გუნდი</option>
                 <option value="DEVELOPMENT">💻 დეველოპმენტი</option>
                 <option value="CONTENT">✍️ კონტენტი</option>
-                <option value="QA">🛡️ ხარისხის კონტროლი</option>
               </select>
 
               {/* Search */}
@@ -553,7 +566,8 @@ export function ProjectsView({
           <div className="flex-1 overflow-y-auto min-h-0">
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {filteredProjects.map((p) => {
-                const projectTasks = tasks.filter((t) => t.projectId === p.id);
+                const projectTasks = tasks.filter((t) => t.projectId === p.id && t.type !== "QA");
+                const qaTestsCount = tasks.filter((t) => t.projectId === p.id && t.type === "QA").length;
                 const totalTasks = projectTasks.length;
                 const completedTasks = projectTasks.filter((t) => t.status === "DONE").length;
                 const inProgressTasks = projectTasks.filter((t) => t.status === "IN_PROGRESS").length;
@@ -674,15 +688,27 @@ export function ProjectsView({
                       </div>
                     </div>
 
-                    {/* Bottom Action: ტასკების ნახვა */}
-                    <div className="pt-2 border-t border-stone-100 flex items-center justify-between">
+                    {/* Bottom Action: ტასკების ნახვა + ხარისხის კონტროლი */}
+                    <div className="pt-2 border-t border-stone-100 flex items-center gap-2">
                       <button
                         onClick={() => setSelectedProjectId(p.id)}
-                        className="w-full py-2 bg-stone-50 hover:bg-stone-100 text-stone-800 hover:text-stone-900 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer border border-stone-200/60"
+                        className="flex-1 py-2 px-2.5 bg-stone-50 hover:bg-stone-100 text-stone-800 hover:text-stone-900 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer border border-stone-200/60"
                       >
-                        <Layers size={13} className="text-stone-500" />
-                        <span>ტასკების ნახვა ({totalTasks})</span>
+                        <Layers size={13} className="text-stone-500 shrink-0" />
+                        <span>ტასკები ({totalTasks})</span>
                       </button>
+                      {onNavigateToQa && (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onNavigateToQa(p.id);
+                          }}
+                          className="flex-1 py-2 px-2.5 bg-emerald-50/70 hover:bg-emerald-100 text-emerald-800 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer border border-emerald-200/70"
+                        >
+                          <CheckSquare size={13} className="text-emerald-600 shrink-0" />
+                          <span>QA ტესტები ({qaTestsCount})</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 );

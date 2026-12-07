@@ -14,6 +14,7 @@ import {
   ListChecks,
   CheckSquare,
   AlertCircle,
+  Play,
 } from "lucide-react";
 import { SubtaskStatus, TaskStatus } from "@prisma/client";
 import { formatTbilisiDateTime } from "@/lib/date";
@@ -85,6 +86,7 @@ export function QaDetailsDrawer({
   const [isAddingBlock, setIsAddingBlock] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [blockNotes, setBlockNotes] = useState<Record<string, string>>({});
+  const [isStartingTest, setIsStartingTest] = useState(false);
   const [isFinishingTest, setIsFinishingTest] = useState(false);
 
   // File upload & preview
@@ -277,6 +279,30 @@ export function QaDetailsDrawer({
       onClose();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "შეცდომა");
+    }
+  };
+
+  const handleStartTest = async () => {
+    if (!page || isStartingTest) return;
+    setIsStartingTest(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/tasks/${page.id}/qa-start`, {
+        method: "POST",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "ტესტის დაწყება ვერ მოხერხდა");
+      }
+
+      setBlockNotes({});
+      await fetchDetails();
+      await onUpdated();
+      setActiveTab("blocks");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "შეცდომა");
+    } finally {
+      setIsStartingTest(false);
     }
   };
 
@@ -742,19 +768,35 @@ export function QaDetailsDrawer({
               </span>
             </div>
 
-            <button
-              type="button"
-              onClick={handleFinishTest}
-              disabled={isFinishingTest}
-              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-extrabold flex items-center gap-1.5 shadow-2xs transition-colors disabled:opacity-50 cursor-pointer shrink-0"
-            >
-              {isFinishingTest ? (
-                <Loader2 size={14} className="animate-spin" />
-              ) : (
-                <CheckCircle2 size={14} />
-              )}
-              <span>{isFinishingTest ? "სრულდება..." : "ტესტის დასრულება"}</span>
-            </button>
+            {page.status === TaskStatus.IN_PROGRESS ? (
+              <button
+                type="button"
+                onClick={handleFinishTest}
+                disabled={isFinishingTest}
+                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-extrabold flex items-center gap-1.5 shadow-2xs transition-colors disabled:opacity-50 cursor-pointer shrink-0"
+              >
+                {isFinishingTest ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : (
+                  <CheckCircle2 size={14} />
+                )}
+                <span>{isFinishingTest ? "სრულდება..." : "ტესტის დასრულება"}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleStartTest}
+                disabled={isStartingTest}
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-extrabold flex items-center gap-1.5 shadow-2xs transition-colors disabled:opacity-50 cursor-pointer shrink-0"
+              >
+                {isStartingTest ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : (
+                  <Play size={14} fill="currentColor" />
+                )}
+                <span>{isStartingTest ? "იწყება..." : "ტესტის დაწყება"}</span>
+              </button>
+            )}
           </div>
         )}
       </div>

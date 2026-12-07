@@ -58,6 +58,7 @@ interface QualityControlViewProps {
   isAdmin: boolean;
   currentUser?: { id: string; name: string };
   externalSearchQuery?: string;
+  initialProjectId?: string | null;
   onNavigateToTimeline?: () => void;
 }
 
@@ -77,12 +78,13 @@ export function QualityControlView({
   isAdmin,
   currentUser,
   externalSearchQuery,
+  initialProjectId,
   onNavigateToTimeline,
 }: QualityControlViewProps) {
   // Filters & Project Grouping State
-  const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
+  const [activeProjectId, setActiveProjectId] = useState<string | null>(initialProjectId || null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedProject, setSelectedProject] = useState<string>("ALL");
+  const [selectedProject, setSelectedProject] = useState<string>(initialProjectId || "ALL");
   const [selectedUser, setSelectedUser] = useState<string>("ALL");
   const [selectedStatus, setSelectedStatus] = useState<StatusFilter>("ALL");
 

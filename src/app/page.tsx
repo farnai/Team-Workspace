@@ -103,6 +103,13 @@ export default function WorkspacePage({
   const [isCreateQaModalOpen, setIsCreateQaModalOpen] = useState(false);
   const [editingQaTask, setEditingQaTask] = useState<BacklogTask | null>(null);
   const [createTaskDefaultProjectId, setCreateTaskDefaultProjectId] = useState<string | undefined>(undefined);
+  const [initialQaProjectId, setInitialQaProjectId] = useState<string | null>(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      return params.get("view") === "qa" ? params.get("project") : null;
+    }
+    return null;
+  });
   const [createTaskDefaultDepartment, setCreateTaskDefaultDepartment] = useState<Department | undefined>(undefined);
   const [createTaskDefaultType, setCreateTaskDefaultType] = useState<TaskType | undefined>(undefined);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -497,6 +504,20 @@ export default function WorkspacePage({
                     window.history.pushState({}, "", url.toString());
                   }
                 }}
+                onNavigateToQa={(projectId) => {
+                  setInitialQaProjectId(projectId || null);
+                  setCurrentView("qa");
+                  if (typeof window !== "undefined") {
+                    const url = new URL(window.location.href);
+                    url.searchParams.set("view", "qa");
+                    if (projectId) {
+                      url.searchParams.set("project", projectId);
+                    } else {
+                      url.searchParams.delete("project");
+                    }
+                    window.history.pushState({}, "", url.toString());
+                  }
+                }}
               />
             </div>
           ) : currentView === "archive" ? (
@@ -568,6 +589,7 @@ export default function WorkspacePage({
                 isAdmin={currentUser.role === "ADMIN"}
                 currentUser={{ id: currentUser.id, name: currentUser.name }}
                 externalSearchQuery={searchQuery}
+                initialProjectId={initialQaProjectId}
                 onNavigateToTimeline={() => {
                   setCurrentView("timeline");
                   if (typeof window !== "undefined") {

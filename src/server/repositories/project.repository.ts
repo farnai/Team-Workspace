@@ -10,8 +10,9 @@ export const projectRepository = {
       where: { isArchived: false },
       orderBy: { createdAt: 'asc' },
       include: {
-        _count: { select: { tasks: true } },
+        _count: { select: { tasks: { where: { type: { not: 'QA' } } } } },
         tasks: {
+          where: { type: { not: 'QA' } },
           select: {
             id: true,
             status: true,
@@ -27,8 +28,9 @@ export const projectRepository = {
     return db.project.findUnique({
       where: { id },
       include: {
-        _count: { select: { tasks: true } },
+        _count: { select: { tasks: { where: { type: { not: 'QA' } } } } },
         tasks: {
+          where: { type: { not: 'QA' } },
           include: {
             assignments: { include: { user: true } },
             stages: true,
