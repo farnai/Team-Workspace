@@ -463,15 +463,27 @@ export function ReportsDashboard({
     });
   }, [projects, filteredTasks, tasks]);
 
-  // Team Member Productivity (Tasks + On-time % + QA runs)
+  // Team Member Productivity (Tasks + Stage assignments + On-time % + QA runs)
   const userStats = useMemo(() => {
     return users
       .map((u) => {
-        const uTasks = filteredTasks.filter((t) =>
-          (t.assignments || []).some((a) => a.user?.id === u.id)
+        const uTasks = filteredTasks.filter(
+          (t) =>
+            (t.assignments || []).some((a) => a.user?.id === u.id) ||
+            (t.stages || []).some((s) => {
+              const stageAssignees = (s as { assignments?: { user?: { id: string } }[] }).assignments || [];
+              return stageAssignees.some((a) => a.user?.id === u.id);
+            })
         );
         const total = uTasks.length;
-        const completed = uTasks.filter((t) => t.status === TaskStatus.DONE).length;
+        const completed = uTasks.filter((t) => {
+          if (t.status !== TaskStatus.DONE) return false;
+          if (monthBounds && t.completedAt) {
+            const cDate = new Date(t.completedAt);
+            return cDate >= monthBounds.start && cDate <= monthBounds.end;
+          }
+          return true;
+        }).length;
         const inProgress = uTasks.filter((t) => t.status === TaskStatus.IN_PROGRESS).length;
         const overdue = uTasks.filter((t) => isTaskOverdue(t.deadline, t.status)).length;
         const progress = total > 0 ? Math.round((completed / total) * 100) : 0;
@@ -500,8 +512,13 @@ export function ReportsDashboard({
           qaRunsCount: userQaRuns.length,
         };
       })
-      .sort((a, b) => b.total - a.total || b.qaRunsCount - a.qaRunsCount);
-  }, [users, filteredTasks, qaAnalytics.runs]);
+      .sort(
+        (a, b) =>
+          b.completed - a.completed ||
+          b.total - a.total ||
+          b.qaRunsCount - a.qaRunsCount
+      );
+  }, [users, filteredTasks, qaAnalytics.runs, monthBounds]);
 
   // Type Breakdown
   const typeStats = useMemo(() => {
@@ -1034,6 +1051,79 @@ export function ReportsDashboard({
             </div>
           </div>
 
+          {/* Team Completed Tasks Breakdown (Overview Tab) */}
+          <div className="p-5 bg-white rounded-2xl border border-stone-200/90 shadow-2xs">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-sm font-black text-stone-900 tracking-tight flex items-center gap-2">
+                <Users size={16} className="text-emerald-600" />
+                <span>ვინ რამდენი ტასკი შეასრულა</span>
+              </h3>
+              <span className="text-xs text-stone-400 font-semibold">
+                {userStats.length} წევრი
+              </span>
+            </div>
+
+            {userStats.length === 0 ? (
+              <div className="py-6 text-center text-xs text-stone-400">
+                თანამშრომლები არ არიან
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {userStats.map((u) => (
+                  <div
+                    key={u.id}
+                    onClick={() => setSelectedUser(selectedUser === u.id ? "ALL" : u.id)}
+                    className={`p-3 rounded-xl border flex items-center justify-between gap-3 cursor-pointer transition-colors ${
+                      selectedUser === u.id
+                        ? "bg-orange-50/70 border-orange-300"
+                        : "bg-stone-50/70 border-stone-200/70 hover:bg-stone-100/70"
+                    }`}
+                    title="დააკლიკეთ ამ თანამშრომელზე ფილტრაციისთვის"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-8 h-8 rounded-full bg-stone-200 border border-white flex items-center justify-center text-xs font-extrabold text-stone-700 shrink-0 shadow-2xs">
+                        {u.name.charAt(0)}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-stone-900 truncate">{u.name}</div>
+                        <div className="text-[10px] text-stone-500 flex items-center gap-1.5 flex-wrap">
+                          <span>სულ {u.total}</span>
+                          {u.inProgress > 0 && (
+                            <>
+                              <span>•</span>
+                              <span className="text-blue-600 font-semibold">{u.inProgress} მიმდინარე</span>
+                            </>
+                          )}
+                          {u.qaRunsCount > 0 && (
+                            <>
+                              <span>•</span>
+                              <span className="text-emerald-700 font-semibold">{u.qaRunsCount} QA</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="text-right shrink-0">
+                      <div
+                        className={`px-2.5 py-1 rounded-lg text-xs font-black border ${
+                          u.completed > 0
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : "bg-white text-stone-500 border-stone-200"
+                        }`}
+                      >
+                        {u.completed} ტასკი
+                      </div>
+                      <div className="text-[9px] text-stone-400 font-semibold mt-0.5">
+                        შესრულებული
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
           {/* Attention List: Overdue + Due Soon */}
           {(metrics.overdue > 0 || metrics.dueSoon > 0) && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -1210,8 +1300,12 @@ export function ReportsDashboard({
 
                   <div className="flex items-center gap-3 shrink-0">
                     <div className="text-right">
-                      <div className="text-xs font-extrabold text-stone-900">{u.progress}%</div>
-                      <div className="text-[9px] text-stone-400">შესრულება</div>
+                      <div className="text-xs font-extrabold text-emerald-700">
+                        {u.completed} ტასკი
+                      </div>
+                      <div className="text-[9px] text-stone-400">
+                        შესრულებული ({u.progress}%)
+                      </div>
                     </div>
                     <div className="w-12 h-1.5 bg-stone-200 rounded-full overflow-hidden">
                       <div

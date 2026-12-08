@@ -1190,6 +1190,19 @@ export function TaskDetailsDrawer({
             </div>
           </div>
 
+          {/* Project Badge above Title */}
+          {task?.project && (
+            <div className="flex items-center gap-1.5">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-stone-100 text-stone-700 border border-stone-200/80">
+                <span
+                  className="w-2 h-2 rounded-full shrink-0"
+                  style={{ backgroundColor: task.project.color || "#EA580C" }}
+                />
+                <span>{task.project.name}</span>
+              </span>
+            </div>
+          )}
+
           {/* Title */}
           <h2 className="text-base font-extrabold text-stone-900 tracking-tight leading-snug">
             {task?.title || "იტვირთება..."}
