@@ -48,7 +48,8 @@ import { BlockTaskModal } from "../components/BlockTaskModal";
 import { RescheduleTaskModal } from "../components/RescheduleTaskModal";
 import { detectTaskConflicts } from "@/lib/conflicts";
 import { DatePicker } from "@/components/ui/DatePicker";
-import { renderTextWithLinks } from "@/lib/rich-text";
+import { MentionTextarea } from "@/components/ui/MentionTextarea";
+import { renderTextWithLinks, renderTextWithLinksAndMentions } from "@/lib/rich-text";
 
 export interface UserOption {
   id: string;
@@ -1654,12 +1655,14 @@ export function TaskDetailsDrawer({
                 </div>
                 {isEditingDesc ? (
                   <div className="space-y-2">
-                    <textarea
+                    <MentionTextarea
                       rows={3}
                       value={descValue}
-                      onChange={(e) => setDescValue(e.target.value)}
-                      placeholder="დავალების აღწერა..."
+                      onChange={setDescValue}
+                      users={users}
+                      placeholder="დავალების აღწერა... აკრიფეთ @ გუნდის წევრების მოსანიშნად"
                       className="w-full p-2.5 bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500/20 text-stone-900 font-medium resize-none"
+                      autoFocus
                     />
                     <div className="flex items-center gap-2 justify-end">
                       <button
@@ -1682,22 +1685,8 @@ export function TaskDetailsDrawer({
                     </div>
                   </div>
                 ) : task?.description ? (
-                  <div className="text-stone-700 leading-relaxed whitespace-pre-wrap break-words">
-                    {task.description.split(/(https?:\/\/[^\s<>"']+)/g).map((part, idx) =>
-                      /^https?:\/\//.test(part) ? (
-                        <a
-                          key={idx}
-                          href={part}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-orange-600 hover:text-orange-700 underline break-all"
-                        >
-                          {part}
-                        </a>
-                      ) : (
-                        <React.Fragment key={idx}>{part}</React.Fragment>
-                      )
-                    )}
+                  <div className="text-stone-700 leading-relaxed">
+                    {renderTextWithLinksAndMentions(task.description, users)}
                   </div>
                 ) : (
                   <div className="text-stone-400 italic text-[11px]">

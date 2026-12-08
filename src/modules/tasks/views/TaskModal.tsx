@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { TaskType, Priority, TaskStatus, Department } from "@prisma/client";
 import { DatePicker } from "@/components/ui/DatePicker";
+import { MentionTextarea } from "@/components/ui/MentionTextarea";
 
 export interface ProjectOption {
   id: string;
@@ -866,11 +867,12 @@ function TaskModalForm({
           <label className="block font-bold text-stone-800 mb-1 text-xs">
             აღწერა და დეტალები
           </label>
-          <textarea
+          <MentionTextarea
             rows={3}
             value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="დავალების მოკლე აღწერა, მოთხოვნები და ჩაბარების კრიტერიუმები..."
+            onChange={setDescription}
+            users={users}
+            placeholder="დავალების მოკლე აღწერა, მოთხოვნები... აკრიფეთ @ გუნდის წევრების მოსანიშნად"
             className="w-full px-3.5 py-2.5 bg-white border border-stone-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 text-stone-900 placeholder:text-stone-400 font-medium text-xs resize-none"
           />
         </div>
