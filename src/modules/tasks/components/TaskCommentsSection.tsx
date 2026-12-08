@@ -237,7 +237,7 @@ export function TaskCommentsSection({
           />
 
           {mentionQuery !== null && filteredMentionUsers.length > 0 && (
-            <div className="absolute left-0 right-0 bottom-full mb-1 z-30 bg-white border border-stone-200 rounded-xl shadow-lg p-1 max-h-48 overflow-y-auto">
+            <div className="absolute left-0 right-0 top-full mt-1 z-40 bg-white border border-stone-200 rounded-xl shadow-lg p-1 max-h-56 overflow-y-auto">
               <div className="text-[10px] font-bold text-stone-400 px-2 py-1">
                 აირჩიეთ მომხმარებელი (@{mentionQuery}):
               </div>
