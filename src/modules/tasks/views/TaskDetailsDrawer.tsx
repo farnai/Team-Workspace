@@ -48,6 +48,7 @@ import { BlockTaskModal } from "../components/BlockTaskModal";
 import { RescheduleTaskModal } from "../components/RescheduleTaskModal";
 import { detectTaskConflicts } from "@/lib/conflicts";
 import { DatePicker } from "@/components/ui/DatePicker";
+import { renderTextWithLinks } from "@/lib/rich-text";
 
 export interface UserOption {
   id: string;
@@ -1828,7 +1829,7 @@ export function TaskDetailsDrawer({
                                             : "text-stone-900"
                                         }`}
                                       >
-                                        {st.title}
+                                        {renderTextWithLinks(st.title)}
                                       </span>
                                     </div>
 
@@ -2028,7 +2029,7 @@ export function TaskDetailsDrawer({
                                   )}
                                 </button>
 
-                                <div className="flex-1">
+                                <div className="flex-1 min-w-0">
                                   <div
                                     className={`font-semibold ${
                                       st.status === SubtaskStatus.DONE
@@ -2036,7 +2037,7 @@ export function TaskDetailsDrawer({
                                         : "text-stone-900"
                                     }`}
                                   >
-                                    {st.title}
+                                    {renderTextWithLinks(st.title)}
                                   </div>
 
                                   <div className="flex items-center gap-2 text-[10px] text-stone-500 mt-1 flex-wrap">

@@ -13,7 +13,14 @@ export async function GET() {
         OR: [
           { assignments: { some: { userId } } },
           { stages: { some: { assignments: { some: { userId } } } } },
-          { subtasks: { some: { assignments: { some: { userId } } } } },
+          {
+            subtasks: {
+              some: {
+                status: { notIn: ["DONE", "CANCELLED"] },
+                assignments: { some: { userId } },
+              },
+            },
+          },
         ],
       },
       include: {
@@ -89,7 +96,10 @@ export async function GET() {
 
       const isDirectTaskAssignee = t.assignments.some((a) => a.userId === userId);
       const hasPendingDirectSubtask = t.subtasks.some(
-        (st) => st.status !== "DONE" && st.assignments.some((a) => a.userId === userId)
+        (st) =>
+          st.status !== "DONE" &&
+          st.status !== "CANCELLED" &&
+          st.assignments.some((a) => a.userId === userId)
       );
 
       if (isDone) {

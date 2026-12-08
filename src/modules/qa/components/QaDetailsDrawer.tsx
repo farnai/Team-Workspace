@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { SubtaskStatus, TaskStatus } from "@prisma/client";
 import { formatTbilisiDateTime } from "@/lib/date";
+import { renderTextWithLinks } from "@/lib/rich-text";
 import { TaskAttachmentsSection } from "@/modules/tasks/components/TaskAttachmentsSection";
 import { TaskCommentsSection } from "@/modules/tasks/components/TaskCommentsSection";
 import { ImagePreviewModal } from "@/modules/tasks/components/ImagePreviewModal";
@@ -590,7 +591,9 @@ export function QaDetailsDrawer({
                             <span className="text-[10px] font-mono font-black px-1.5 py-0.5 rounded bg-stone-100 text-stone-600 border border-stone-200">
                               #{idx + 1}
                             </span>
-                            <span className="font-bold text-stone-900 truncate">{st.title}</span>
+                            <span className="font-bold text-stone-900 min-w-0 break-words">
+                              {renderTextWithLinks(st.title)}
+                            </span>
                           </div>
 
                           <div className="flex items-center gap-1.5 shrink-0">
