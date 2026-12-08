@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useRef, useMemo } from "react";
 import { MessageSquare, AtSign, Loader2, Send, Edit3, Trash2 } from "lucide-react";
 import { formatGeorgianDateTime } from "@/lib/dateUtils";
+import { renderTextWithLinksAndMentions } from "@/lib/rich-text";
 import { CommentItem, UserOption } from "@/components/TaskDetailsDrawer";
 
 interface TaskCommentsSectionProps {
@@ -28,8 +29,92 @@ export function TaskCommentsSection({
   const [editCommentText, setEditCommentText] = useState("");
   const [isSavingEdit, setIsSavingEdit] = useState(false);
   const [showMentionMenu, setShowMentionMenu] = useState(false);
+  const [mentionQuery, setMentionQuery] = useState<string | null>(null);
+  const [mentionStartIdx, setMentionStartIdx] = useState<number | null>(null);
+  const [mentionActiveIdx, setMentionActiveIdx] = useState(0);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const isAdmin = currentUser.role === "ADMIN";
+
+  const filteredMentionUsers = useMemo(() => {
+    if (mentionQuery === null) return [];
+    const q = mentionQuery.trim().toLowerCase();
+    if (!q) return users;
+    return users.filter(
+      (u) =>
+        u.name.toLowerCase().includes(q) ||
+        (u.email && u.email.toLowerCase().includes(q))
+    );
+  }, [users, mentionQuery]);
+
+  const handleCommentTextChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const val = e.target.value;
+    const cursor = e.target.selectionStart ?? val.length;
+    setCommentText(val);
+
+    // Detect active @mention query before cursor (start of text or preceded by whitespace)
+    const beforeCursor = val.slice(0, cursor);
+    const match = beforeCursor.match(/(?:^|\s)@([^\s@]*)$/);
+    if (match) {
+      const atPos = beforeCursor.lastIndexOf("@");
+      setMentionQuery(match[1]);
+      setMentionStartIdx(atPos);
+      setMentionActiveIdx(0);
+    } else {
+      setMentionQuery(null);
+      setMentionStartIdx(null);
+    }
+  };
+
+  const insertMention = (userName: string) => {
+    const el = textareaRef.current;
+    const cursor = el?.selectionStart ?? commentText.length;
+
+    if (mentionStartIdx !== null && mentionStartIdx >= 0) {
+      const before = commentText.slice(0, mentionStartIdx);
+      const after = commentText.slice(cursor);
+      const inserted = `@${userName} `;
+      const nextText = `${before}${inserted}${after}`;
+      setCommentText(nextText);
+      setMentionQuery(null);
+      setMentionStartIdx(null);
+
+      requestAnimationFrame(() => {
+        if (el) {
+          const nextPos = before.length + inserted.length;
+          el.focus();
+          el.setSelectionRange(nextPos, nextPos);
+        }
+      });
+    } else {
+      const prefix = commentText && !/\s$/.test(commentText) ? " " : "";
+      const inserted = `${prefix}@${userName} `;
+      setCommentText((prev) => `${prev}${inserted}`);
+      setShowMentionMenu(false);
+      requestAnimationFrame(() => el?.focus());
+    }
+  };
+
+  const handleTextareaKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (mentionQuery === null || filteredMentionUsers.length === 0) return;
+
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setMentionActiveIdx((prev) => (prev + 1) % filteredMentionUsers.length);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setMentionActiveIdx((prev) =>
+        (prev - 1 + filteredMentionUsers.length) % filteredMentionUsers.length
+      );
+    } else if (e.key === "Enter" || e.key === "Tab") {
+      e.preventDefault();
+      const targetUser = filteredMentionUsers[mentionActiveIdx];
+      if (targetUser) insertMention(targetUser.name);
+    } else if (e.key === "Escape") {
+      setMentionQuery(null);
+      setMentionStartIdx(null);
+    }
+  };
 
   const handleCreateComment = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -92,37 +177,8 @@ export function TaskCommentsSection({
     }
   };
 
-  const renderCommentContent = (content: string) => {
-    const escapedNames = [...users]
-      .map((u) => u.name.trim())
-      .filter(Boolean)
-      .sort((a, b) => b.length - a.length)
-      .map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-
-    const mentionPattern =
-      escapedNames.length > 0
-        ? new RegExp(`(@(?:${escapedNames.join("|")})|@[a-zA-Z0-9_\\u10D0-\\u10FA]+)`, "g")
-        : /(@[a-zA-Z0-9_\u10D0-\u10FA]+)/g;
-
-    const parts = content.split(mentionPattern);
-    return (
-      <span className="whitespace-pre-wrap break-words">
-        {parts.map((part, i) => {
-          if (part.startsWith("@")) {
-            return (
-              <span
-                key={i}
-                className="inline-block px-1.5 py-0.5 rounded-md bg-orange-100 text-orange-800 font-bold text-[11px] mx-0.5"
-              >
-                {part}
-              </span>
-            );
-          }
-          return <span key={i}>{part}</span>;
-        })}
-      </span>
-    );
-  };
+  const renderCommentContent = (content: string) =>
+    renderTextWithLinksAndMentions(content, users);
 
   return (
     <div className="space-y-4 text-xs">
@@ -155,10 +211,7 @@ export function TaskCommentsSection({
                   <button
                     key={u.id}
                     type="button"
-                    onClick={() => {
-                      setCommentText((prev) => `${prev}@${u.name} `);
-                      setShowMentionMenu(false);
-                    }}
+                    onClick={() => insertMention(u.name)}
                     className="w-full text-left px-2 py-1 hover:bg-orange-50 hover:text-orange-700 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                   >
                     <span className="w-5 h-5 rounded-full bg-orange-600 text-white text-[9px] flex items-center justify-center font-bold">
@@ -172,13 +225,45 @@ export function TaskCommentsSection({
           </div>
         </div>
 
-        <textarea
-          rows={3}
-          value={commentText}
-          onChange={(e) => setCommentText(e.target.value)}
-          placeholder="დაწერეთ კომენტარი... გამოიყენეთ @ გუნდის წევრის მოსანიშნად"
-          className="w-full p-2.5 bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500/20 text-stone-900 font-medium resize-none text-xs"
-        />
+        <div className="relative">
+          <textarea
+            ref={textareaRef}
+            rows={3}
+            value={commentText}
+            onChange={handleCommentTextChange}
+            onKeyDown={handleTextareaKeyDown}
+            placeholder="დაწერეთ კომენტარი... აკრიფეთ @ გუნდის წევრების მოსანიშნად"
+            className="w-full p-2.5 bg-white border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500/20 text-stone-900 font-medium resize-none text-xs"
+          />
+
+          {mentionQuery !== null && filteredMentionUsers.length > 0 && (
+            <div className="absolute left-0 right-0 bottom-full mb-1 z-30 bg-white border border-stone-200 rounded-xl shadow-lg p-1 max-h-48 overflow-y-auto">
+              <div className="text-[10px] font-bold text-stone-400 px-2 py-1">
+                აირჩიეთ მომხმარებელი (@{mentionQuery}):
+              </div>
+              {filteredMentionUsers.map((u, idx) => (
+                <button
+                  key={u.id}
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    insertMention(u.name);
+                  }}
+                  className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 cursor-pointer transition-colors ${
+                    idx === mentionActiveIdx
+                      ? "bg-orange-100 text-orange-800"
+                      : "hover:bg-orange-50 text-stone-700"
+                  }`}
+                >
+                  <span className="w-5 h-5 rounded-full bg-orange-600 text-white text-[9px] flex items-center justify-center font-bold shrink-0">
+                    {u.name.charAt(0)}
+                  </span>
+                  <span className="truncate">{u.name}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
 
         <div className="flex items-center justify-between pt-1">
           <span className="text-[10px] text-stone-400">

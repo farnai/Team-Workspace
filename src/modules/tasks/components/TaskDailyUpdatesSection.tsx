@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Info, FileText, Edit3, Trash2 } from "lucide-react";
 import { formatGeorgianDateTime } from "@/lib/dateUtils";
+import { renderTextWithLinks } from "@/lib/rich-text";
 import { DailyUpdateItem } from "@/components/TaskDetailsDrawer";
 
 interface TaskDailyUpdatesSectionProps {
@@ -208,8 +209,8 @@ export function TaskDailyUpdatesSection({
                       </div>
                     </div>
                   ) : (
-                    <div className="text-stone-800 leading-relaxed font-medium pl-8 whitespace-pre-wrap">
-                      {du.content}
+                    <div className="text-stone-800 leading-relaxed font-medium pl-8">
+                      {renderTextWithLinks(du.content)}
                     </div>
                   )}
                 </div>

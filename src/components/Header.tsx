@@ -14,7 +14,7 @@ import {
   Menu,
   X,
 } from "lucide-react";
-import { formatGeorgianDateShort } from "@/lib/dateUtils";
+import { formatGeorgianDateShort, getDateRelativeLabel, getTbilisiTodayDate } from "@/lib/dateUtils";
 
 export interface HeaderNotification {
   id: string;
@@ -162,8 +162,10 @@ export function Header({
   };
 
   const handleToday = () => {
-    onDateChange(new Date());
+    onDateChange(getTbilisiTodayDate());
   };
+
+  const relativeDayLabel = getDateRelativeLabel(currentDate) || "დღე";
 
   return (
     <header className="h-16 border-b border-stone-200/80 bg-white px-4 sm:px-6 flex items-center justify-between sticky top-0 z-30 shadow-xs shrink-0">
@@ -185,31 +187,32 @@ export function Header({
           </span>
         </div>
 
-        {/* Date Navigator: < დღეს • 4 ნოე, 2026 > */}
-        <div className="flex items-center gap-1.5 bg-stone-100/80 hover:bg-stone-100 px-2 py-1 rounded-full text-xs font-medium text-stone-700 transition-colors">
+        {/* Date Navigator */}
+        <div className="flex items-center gap-1 bg-stone-100/80 hover:bg-stone-100 px-1.5 py-1 rounded-full text-xs font-medium text-stone-700 transition-colors whitespace-nowrap shrink-0">
           <button
             onClick={handlePrevDay}
-            className="p-1 hover:bg-white rounded-full transition-colors text-stone-500 hover:text-stone-900"
+            className="p-1 hover:bg-white rounded-full transition-colors text-stone-500 hover:text-stone-900 cursor-pointer"
             title="წინა დღე"
           >
-            <ChevronLeft size={15} />
+            <ChevronLeft size={14} />
           </button>
           <button
             onClick={handleToday}
-            className="px-2.5 py-0.5 hover:text-orange-600 transition-colors flex items-center gap-1"
+            className="px-2 py-0.5 hover:text-orange-600 transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            title="მიმდინარე დღეზე დაბრუნება"
           >
-            <span className="font-semibold text-stone-900">დღეს</span>
-            <span className="text-stone-400">•</span>
-            <span>
+            <span className="font-semibold text-stone-900">{relativeDayLabel}</span>
+            <span className="text-stone-400 hidden sm:inline">•</span>
+            <span className="hidden sm:inline">
               {formatGeorgianDateShort(currentDate)}, {currentDate.getFullYear()}
             </span>
           </button>
           <button
             onClick={handleNextDay}
-            className="p-1 hover:bg-white rounded-full transition-colors text-stone-500 hover:text-stone-900"
+            className="p-1 hover:bg-white rounded-full transition-colors text-stone-500 hover:text-stone-900 cursor-pointer"
             title="შემდეგი დღე"
           >
-            <ChevronRight size={15} />
+            <ChevronRight size={14} />
           </button>
         </div>
       </div>

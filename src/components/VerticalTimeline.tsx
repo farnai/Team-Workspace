@@ -218,6 +218,7 @@ export function VerticalTimeline({
   mode,
   onModeChange,
   isLoading,
+  currentDate,
   onDateChange,
   onPrev,
   onNext,
@@ -254,14 +255,29 @@ export function VerticalTimeline({
   const rafIdRef = useRef<number | null>(null);
   const hasInitiallyPositionedRef = useRef<boolean>(false);
 
-  // Initial positioning: On fresh load with loaded dates, place Today immediately near the top
+  // Sync activeDateKey when currentDate prop changes externally (Header / Prev / Next / Today)
+  useEffect(() => {
+    if (!currentDate) return;
+    const key = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Tbilisi",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(currentDate);
+    setActiveDateKey(key);
+    hasInitiallyPositionedRef.current = false;
+  }, [currentDate]);
+
+  // Initial / date-change positioning: scroll to activeDateKey (or Today) once dates are loaded
   useEffect(() => {
     if (isLoading || dates.length === 0) return;
     if (hasInitiallyPositionedRef.current) return;
 
-    const todayItem =
-      dates.find((d) => d.isToday) || dates.find((d) => d.date === todayDateStr);
-    const targetDate = todayItem ? todayItem.date : dates[0]?.date;
+    const targetItem =
+      dates.find((d) => d.date === activeDateKey) ||
+      dates.find((d) => d.isToday) ||
+      dates.find((d) => d.date === todayDateStr);
+    const targetDate = targetItem ? targetItem.date : dates[0]?.date;
     if (!targetDate) return;
 
     const targetEl =
@@ -287,7 +303,7 @@ export function VerticalTimeline({
         }
       });
     }
-  }, [isLoading, dates, todayDateStr]);
+  }, [isLoading, dates, activeDateKey, todayDateStr]);
 
   // Dynamic active-day detection on manual scroll
   const handleScroll = useCallback(() => {
@@ -387,7 +403,7 @@ export function VerticalTimeline({
   return (
     <div className="flex-1 flex flex-col h-full bg-white border-r border-stone-200/80 overflow-hidden min-h-0">
       {/* Timeline Controls Header */}
-      <div className="p-2.5 sm:p-3 border-b border-stone-100 flex flex-wrap items-center justify-between gap-2.5 shrink-0 bg-white z-10 shadow-2xs">
+      <div className="p-2.5 sm:px-4 sm:py-3 border-b border-stone-200/80 flex flex-wrap items-center justify-between gap-2.5 shrink-0 bg-white z-10 shadow-2xs">
         {/* Left: Title & Date Controls */}
         <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
           <h2 className="text-sm font-extrabold text-stone-900 tracking-tight">
@@ -395,11 +411,11 @@ export function VerticalTimeline({
           </h2>
 
           {/* Date Controls Bar */}
-          <div className="flex items-center gap-1 bg-stone-100/90 p-0.5 rounded-xl text-xs font-semibold">
+          <div className="flex items-center gap-1 bg-stone-100/90 p-1 rounded-xl border border-stone-200/70 text-xs font-semibold">
             {onPrev && (
               <button
                 onClick={onPrev}
-                className="p-1 hover:bg-white rounded-lg text-stone-600 hover:text-stone-900 transition-colors cursor-pointer"
+                className="p-1.5 hover:bg-white rounded-lg text-stone-600 hover:text-stone-900 transition-colors cursor-pointer"
                 title="7 დღით უკან"
               >
                 <ChevronLeft size={14} />
@@ -409,7 +425,11 @@ export function VerticalTimeline({
             {onToday && (
               <button
                 onClick={handleScrollToToday}
-                className="px-2 py-0.5 hover:bg-white rounded-lg text-stone-700 hover:text-orange-600 transition-colors cursor-pointer text-xs font-bold"
+                className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer text-xs font-bold ${
+                  effectiveActiveDateKey === todayDateStr
+                    ? "bg-orange-600 text-white shadow-2xs"
+                    : "hover:bg-white text-stone-700 hover:text-orange-600"
+                }`}
                 title="მიმდინარე დღეზე გადასვლა"
               >
                 დღეს
@@ -417,7 +437,7 @@ export function VerticalTimeline({
             )}
 
             {/* Modern Georgian Date Picker */}
-            <div className="w-38 sm:w-44">
+            <div className="w-36 sm:w-44">
               <DatePicker
                 value={effectiveActiveDateKey}
                 onChange={handleDatePickerChange}
@@ -430,13 +450,28 @@ export function VerticalTimeline({
             {onNext && (
               <button
                 onClick={onNext}
-                className="p-1 hover:bg-white rounded-lg text-stone-600 hover:text-stone-900 transition-colors cursor-pointer"
+                className="p-1.5 hover:bg-white rounded-lg text-stone-600 hover:text-stone-900 transition-colors cursor-pointer"
                 title="7 დღით წინ"
               >
                 <ChevronRight size={14} />
               </button>
             )}
           </div>
+
+          {/* Active Day Badge */}
+          {effectiveActiveDateKey && (
+            <span className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-stone-50 border border-stone-200/80 text-[11px] font-bold text-stone-700">
+              <span>{getGeorgianDayOfWeek(`${effectiveActiveDateKey}T12:00:00Z`)}</span>
+              {getDateRelativeLabel(`${effectiveActiveDateKey}T12:00:00Z`) && (
+                <>
+                  <span className="text-stone-300">·</span>
+                  <span className="text-orange-600">
+                    {getDateRelativeLabel(`${effectiveActiveDateKey}T12:00:00Z`)}
+                  </span>
+                </>
+              )}
+            </span>
+          )}
 
           {/* Mode Switcher */}
           <div className="flex items-center bg-stone-100/90 p-0.5 rounded-xl text-xs font-semibold">
