@@ -1191,16 +1191,39 @@ export function TaskDetailsDrawer({
             </div>
           </div>
 
-          {/* Project Badge above Title */}
-          {task?.project && (
+          {/* Project Selector / Badge above Title */}
+          {(task?.project || (projects && projects.length > 0)) && (
             <div className="flex items-center gap-1.5">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-stone-100 text-stone-700 border border-stone-200/80">
-                <span
-                  className="w-2 h-2 rounded-full shrink-0"
-                  style={{ backgroundColor: task.project.color || "#EA580C" }}
-                />
-                <span>{task.project.name}</span>
-              </span>
+              {projects && projects.length > 0 && task ? (
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-stone-100 hover:bg-stone-200/70 border border-stone-200/80 transition-colors">
+                  <span
+                    className="w-2 h-2 rounded-full shrink-0"
+                    style={{ backgroundColor: task.project?.color || "#EA580C" }}
+                  />
+                  <select
+                    value={task.projectId}
+                    onChange={(e) => handleUpdateProject(e.target.value)}
+                    className="bg-transparent text-[11px] font-bold text-stone-700 focus:outline-none cursor-pointer pr-1"
+                    title="პროექტის შეცვლა"
+                  >
+                    {projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                task?.project && (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-stone-100 text-stone-700 border border-stone-200/80">
+                    <span
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: task.project.color || "#EA580C" }}
+                    />
+                    <span>{task.project.name}</span>
+                  </span>
+                )
+              )}
             </div>
           )}
 

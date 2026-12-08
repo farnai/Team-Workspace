@@ -136,18 +136,41 @@ export const taskRepository = {
               },
             },
             subtasks: {
-              select: { id: true, status: true },
+              select: {
+                id: true,
+                title: true,
+                status: true,
+                deadline: true,
+                completedAt: true,
+                completedById: true,
+                position: true,
+                completedBy: { select: { id: true, name: true } },
+                assignments: {
+                  include: {
+                    user: { select: { id: true, name: true } },
+                  },
+                },
+              },
+              orderBy: { position: 'asc' },
             },
           },
         },
         subtasks: {
+          where: { stageId: null },
           select: {
             id: true,
             title: true,
             status: true,
             deadline: true,
             completedAt: true,
+            completedById: true,
             position: true,
+            completedBy: { select: { id: true, name: true } },
+            assignments: {
+              include: {
+                user: { select: { id: true, name: true } },
+              },
+            },
           },
           orderBy: { position: 'asc' },
         },

@@ -15,6 +15,7 @@ export function toTaskResource(task: Task & Record<string, unknown>) {
     department: task.department,
     deadline: task.deadline ? new Date(task.deadline).toISOString() : null,
     startDate: task.startDate ? new Date(task.startDate).toISOString() : null,
+    completedAt: task.completedAt ? new Date(task.completedAt).toISOString() : null,
     progress: task.progress,
     project: task.project,
     assignments: task.assignments,

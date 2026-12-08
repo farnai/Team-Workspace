@@ -463,8 +463,25 @@ export function ReportsDashboard({
     });
   }, [projects, filteredTasks, tasks]);
 
-  // Team Member Productivity (Tasks + Stage assignments + On-time % + QA runs)
+  // Team Member Productivity (Tasks + Subtasks + On-time % + QA runs)
   const userStats = useMemo(() => {
+    const isWithinPeriod = (dateStr?: string | null) => {
+      if (!monthBounds && !cutoffDate) return true;
+      if (!dateStr) return true;
+      const d = new Date(dateStr);
+      if (isNaN(d.getTime())) return true;
+      if (monthBounds) return d >= monthBounds.start && d <= monthBounds.end;
+      if (cutoffDate) return d >= cutoffDate;
+      return true;
+    };
+
+    const projectRegularTasks = tasks.filter((t) => {
+      if (t.status === TaskStatus.CANCELLED) return false;
+      if (t.department === Department.QA || t.type === TaskType.QA) return false;
+      if (selectedProject !== "ALL" && t.projectId !== selectedProject) return false;
+      return true;
+    });
+
     return users
       .map((u) => {
         const uTasks = filteredTasks.filter(
@@ -476,17 +493,46 @@ export function ReportsDashboard({
             })
         );
         const total = uTasks.length;
-        const completed = uTasks.filter((t) => {
-          if (t.status !== TaskStatus.DONE) return false;
-          if (monthBounds && t.completedAt) {
-            const cDate = new Date(t.completedAt);
-            return cDate >= monthBounds.start && cDate <= monthBounds.end;
-          }
-          return true;
-        }).length;
+        const completed = uTasks.filter(
+          (t) =>
+            t.status === TaskStatus.DONE &&
+            isWithinPeriod(t.completedAt || t.deadline || t.createdAt)
+        ).length;
         const inProgress = uTasks.filter((t) => t.status === TaskStatus.IN_PROGRESS).length;
         const overdue = uTasks.filter((t) => isTaskOverdue(t.deadline, t.status)).length;
         const progress = total > 0 ? Math.round((completed / total) * 100) : 0;
+
+        // Count completed subtasks across ALL regular tasks in project (even if parent task isn't DONE or is assigned to others)
+        const seenSubtaskIds = new Set<string>();
+        let completedSubtasks = 0;
+
+        for (const t of projectRegularTasks) {
+          const allTaskSubtasks = [
+            ...(t.subtasks || []),
+            ...(t.stages || []).flatMap((s) => s.subtasks || []),
+          ];
+          for (const st of allTaskSubtasks) {
+            if (!st?.id || seenSubtaskIds.has(st.id)) continue;
+            seenSubtaskIds.add(st.id);
+            if (st.status !== "DONE") continue;
+
+            const stExt = st as {
+              completedAt?: string | null;
+              completedById?: string | null;
+              completedBy?: { id: string } | null;
+              assignments?: { user?: { id: string } | null }[];
+            };
+
+            const isCompletedByUser =
+              stExt.completedById === u.id ||
+              stExt.completedBy?.id === u.id ||
+              (stExt.assignments || []).some((a) => a.user?.id === u.id);
+
+            if (isCompletedByUser && isWithinPeriod(stExt.completedAt || t.completedAt || t.createdAt)) {
+              completedSubtasks++;
+            }
+          }
+        }
 
         const withDeadline = uTasks.filter(
           (t) => t.status === TaskStatus.DONE && Boolean(t.deadline)
@@ -505,6 +551,7 @@ export function ReportsDashboard({
           avatarUrl: u.avatarUrl,
           total,
           completed,
+          completedSubtasks,
           inProgress,
           overdue,
           progress,
@@ -514,11 +561,12 @@ export function ReportsDashboard({
       })
       .sort(
         (a, b) =>
+          b.completed + b.completedSubtasks - (a.completed + a.completedSubtasks) ||
           b.completed - a.completed ||
           b.total - a.total ||
           b.qaRunsCount - a.qaRunsCount
       );
-  }, [users, filteredTasks, qaAnalytics.runs, monthBounds]);
+  }, [users, filteredTasks, tasks, selectedProject, qaAnalytics.runs, monthBounds, cutoffDate]);
 
   // Type Breakdown
   const typeStats = useMemo(() => {
@@ -632,9 +680,16 @@ export function ReportsDashboard({
             ).map((t) => (
               <button
                 key={t.id}
-                onClick={() => setTimeframe(t.id)}
+                onClick={() => {
+                  setTimeframe(t.id);
+                  if (t.id !== "ALL") {
+                    setSelectedMonth("ALL");
+                  }
+                }}
                 className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  timeframe === t.id
+                  timeframe === t.id && selectedMonth === "ALL"
+                    ? "bg-stone-900 text-white shadow-2xs"
+                    : timeframe === t.id && t.id === "ALL"
                     ? "bg-stone-900 text-white shadow-2xs"
                     : "text-stone-600 hover:text-stone-900"
                 }`}
@@ -647,7 +702,12 @@ export function ReportsDashboard({
           {/* Month Selector */}
           <select
             value={selectedMonth}
-            onChange={(e) => setSelectedMonth(e.target.value)}
+            onChange={(e) => {
+              setSelectedMonth(e.target.value);
+              if (e.target.value !== "ALL") {
+                setTimeframe("ALL");
+              }
+            }}
             className="px-3 py-1.5 bg-white border border-stone-200 rounded-xl text-xs font-bold text-stone-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20 cursor-pointer shadow-2xs"
           >
             <option value="ALL">ყველა თვე</option>
@@ -1104,18 +1164,26 @@ export function ReportsDashboard({
                       </div>
                     </div>
 
-                    <div className="text-right shrink-0">
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <div
-                        className={`px-2.5 py-1 rounded-lg text-xs font-black border ${
+                        className={`px-2 py-1 rounded-lg text-[11px] font-black border text-center ${
                           u.completed > 0
                             ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                             : "bg-white text-stone-500 border-stone-200"
                         }`}
+                        title="შესრულებული მთავარი ტასკები"
                       >
-                        {u.completed} ტასკი
+                        {u.completed} <span className="font-semibold text-[9px]">ტასკი</span>
                       </div>
-                      <div className="text-[9px] text-stone-400 font-semibold mt-0.5">
-                        შესრულებული
+                      <div
+                        className={`px-2 py-1 rounded-lg text-[11px] font-black border text-center ${
+                          u.completedSubtasks > 0
+                            ? "bg-blue-50 text-blue-700 border-blue-200"
+                            : "bg-white text-stone-400 border-stone-200"
+                        }`}
+                        title="შესრულებული ქვე-დავალებები (ჩეკლისტი)"
+                      >
+                        {u.completedSubtasks} <span className="font-semibold text-[9px]">ქვე-დავ.</span>
                       </div>
                     </div>
                   </div>
@@ -1277,7 +1345,11 @@ export function ReportsDashboard({
                       <div className="text-[10px] text-stone-500 flex items-center gap-1.5 flex-wrap">
                         <span>{u.inProgress} მიმდინარე</span>
                         <span>•</span>
-                        <span>{u.completed} დასრულებული</span>
+                        <span>{u.completed} ტასკი</span>
+                        <span>•</span>
+                        <span className="text-blue-700 font-semibold">
+                          {u.completedSubtasks} ქვე-დავალება
+                        </span>
                         <span>•</span>
                         <span>ვადები: {u.onTimePct}%</span>
                         {u.qaRunsCount > 0 && (
