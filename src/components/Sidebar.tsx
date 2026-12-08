@@ -16,6 +16,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   CheckSquare,
+  X,
 } from "lucide-react";
 
 export type NavView =
@@ -118,13 +119,13 @@ export function Sidebar({
       {/* Main Sidebar Component */}
       <aside
         className={`
-          fixed md:relative inset-y-0 left-0 z-40 md:z-auto
+          fixed md:relative inset-y-0 left-0 z-50 md:z-auto
           h-full flex flex-col justify-between shrink-0 select-none
-          bg-stone-50/70 border-r border-stone-200/80 overflow-y-auto min-h-0
+          bg-white md:bg-stone-50/70 border-r border-stone-200/80 overflow-y-auto min-h-0
           transition-all duration-200 ease-in-out
           ${
             isMobileOpen
-              ? "translate-x-0 w-64 p-4 shadow-xl"
+              ? "translate-x-0 w-64 p-4 shadow-2xl"
               : "-translate-x-full md:translate-x-0"
           }
           ${
@@ -135,7 +136,24 @@ export function Sidebar({
         `}
       >
         <div className="space-y-3">
-          {/* Top Collapse Toggle Bar */}
+          {/* Mobile Drawer Header */}
+          <div className="flex md:hidden items-center justify-between px-1 pb-2 border-b border-stone-200/80">
+            <span className="text-[11px] font-black text-stone-800 uppercase tracking-wider">
+              ნავიგაცია
+            </span>
+            {onMobileClose && (
+              <button
+                type="button"
+                onClick={onMobileClose}
+                className="p-1.5 rounded-lg text-stone-500 hover:text-stone-800 hover:bg-stone-100 transition-colors cursor-pointer"
+                aria-label="მენიუს დახურვა"
+              >
+                <X size={16} />
+              </button>
+            )}
+          </div>
+
+          {/* Top Collapse Toggle Bar (Desktop) */}
           <div
             className={`hidden md:flex items-center ${
               isCollapsed ? "justify-center" : "justify-between px-1"
@@ -172,7 +190,7 @@ export function Sidebar({
                   aria-label={item.label}
                   className={`w-full flex items-center rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                     isCollapsed
-                      ? "justify-center px-2 py-2.5"
+                      ? "gap-3 px-3.5 py-2.5 md:justify-center md:px-2"
                       : "gap-3 px-3.5 py-2.5"
                   } ${
                     isActive
@@ -187,7 +205,9 @@ export function Sidebar({
                   >
                     {item.icon}
                   </span>
-                  {!isCollapsed && <span className="truncate">{item.label}</span>}
+                  <span className={`truncate ${isCollapsed ? "md:hidden" : ""}`}>
+                    {item.label}
+                  </span>
                 </button>
               );
             })}
@@ -195,48 +215,47 @@ export function Sidebar({
         </div>
 
         {/* Bottom Monthly Summary Card */}
-        {!isCollapsed ? (
-          <div className="bg-white/90 backdrop-blur-xs border border-stone-200/90 rounded-2xl p-4 shadow-2xs mt-4">
-            <div className="flex items-center justify-between text-[11px] font-bold text-stone-800 tracking-tight mb-3">
-              <span>თვის შეჯამება</span>
-              <span className="text-[10px] text-blue-700 font-bold bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200/60">
-                {metrics.monthName || "ნოემბერი"}
+        <div className={`${isCollapsed ? "md:hidden" : ""} bg-white border border-stone-200/90 rounded-2xl p-4 shadow-2xs mt-4`}>
+          <div className="flex items-center justify-between text-[11px] font-bold text-stone-800 tracking-tight mb-3">
+            <span>თვის შეჯამება</span>
+            <span className="text-[10px] text-blue-700 font-bold bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200/60">
+              {metrics.monthName || "ნოემბერი"}
+            </span>
+          </div>
+          <div className="space-y-2 text-xs">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-stone-600">
+                <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                <span>აქტიური ტასკები</span>
+              </div>
+              <span className="font-bold text-stone-900">
+                {metrics.activeCount}
               </span>
             </div>
-            <div className="space-y-2 text-xs">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-stone-600">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                  <span>აქტიური ტასკები</span>
-                </div>
-                <span className="font-bold text-stone-900">
-                  {metrics.activeCount}
-                </span>
-              </div>
 
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-stone-600">
-                  <span className="w-2 h-2 rounded-full bg-rose-500" />
-                  <span>გადაცილებული</span>
-                </div>
-                <span className="font-bold text-rose-600">
-                  {metrics.overdueCount}
-                </span>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-stone-600">
+                <span className="w-2 h-2 rounded-full bg-rose-500" />
+                <span>გადაცილებული</span>
               </div>
+              <span className="font-bold text-rose-600">
+                {metrics.overdueCount}
+              </span>
+            </div>
 
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-stone-600">
-                  <span className="w-2 h-2 rounded-full bg-blue-500" />
-                  <span>დასრულებული (ამ თვეში)</span>
-                </div>
-                <span className="font-bold text-stone-900">
-                  {metrics.completedThisMonth ?? metrics.completedLast7Days}
-                </span>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-stone-600">
+                <span className="w-2 h-2 rounded-full bg-blue-500" />
+                <span>დასრულებული (ამ თვეში)</span>
               </div>
+              <span className="font-bold text-stone-900">
+                {metrics.completedThisMonth ?? metrics.completedLast7Days}
+              </span>
             </div>
           </div>
-        ) : (
-          <div className="flex flex-col items-center gap-1.5 py-2 border-t border-stone-200/80 mt-2">
+        </div>
+        {isCollapsed && (
+          <div className="hidden md:flex flex-col items-center gap-1.5 py-2 border-t border-stone-200/80 mt-2">
             <div
               className="w-8 h-8 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 flex items-center justify-center text-[10px] font-bold cursor-pointer"
               title={`თვის აქტიური ტასკები: ${metrics.activeCount}`}
