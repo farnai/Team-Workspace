@@ -32,6 +32,7 @@ import {
   Users,
   XCircle,
   ClipboardCheck,
+  Link2,
 } from "lucide-react";
 import { TaskType, Priority, TaskStatus, SubtaskStatus, Department } from "@prisma/client";
 import { formatGeorgianDate, formatGeorgianDateShort, isTaskOverdue } from "@/lib/dateUtils";
@@ -234,6 +235,7 @@ export function TaskDetailsDrawer({
   const [showAssigneePicker, setShowAssigneePicker] = useState(false);
 
   // Modals & Paste State
+  const [copiedLink, setCopiedLink] = useState(false);
   const [isUploadingFile, setIsUploadingFile] = useState(false);
   const [pastedFile, setPastedFile] = useState<File | null>(null);
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
@@ -1098,9 +1100,25 @@ export function TaskDetailsDrawer({
           {/* First Row: Task ID, Badges, Close Button */}
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="font-mono text-xs font-black text-stone-500 bg-stone-200/70 px-2 py-0.5 rounded-md">
-                TASK-{task?.taskNumber || "..."}
-              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!task || typeof window === "undefined") return;
+                  const url = `${window.location.origin}/?task=${task.taskNumber}`;
+                  navigator.clipboard?.writeText(url);
+                  setCopiedLink(true);
+                  setTimeout(() => setCopiedLink(false), 1800);
+                }}
+                className="font-mono text-xs font-black text-stone-600 hover:text-orange-700 bg-stone-200/70 hover:bg-orange-100 px-2 py-0.5 rounded-md inline-flex items-center gap-1 transition-colors cursor-pointer"
+                title="ტასკის ლინკის კოპირება"
+              >
+                <span>TASK-{task?.taskNumber || "..."}</span>
+                {copiedLink ? (
+                  <Check size={11} className="text-emerald-600" />
+                ) : (
+                  <Link2 size={11} className="opacity-70" />
+                )}
+              </button>
 
               {task?.type === TaskType.FEATURE && (
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">

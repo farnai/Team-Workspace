@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { Header, HeaderNotification } from "@/components/Header";
 import { Sidebar, NavView } from "@/components/Sidebar";
@@ -130,6 +130,18 @@ export default function WorkspacePage({
   const [timelineMode, setTimelineMode] = useState<"schedule" | "activity">("schedule");
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [isTimelineLoading, setIsTimelineLoading] = useState(false);
+  const hasAppliedInitialTaskParamRef = useRef(false);
+  const tasksRef = useRef<BacklogTask[]>([]);
+  tasksRef.current = tasks;
+
+  const findTaskByUrlParam = (param: string, list: BacklogTask[]) => {
+    const cleaned = param.trim();
+    if (!cleaned) return undefined;
+    const strippedNum = cleaned.replace(/^(task|qa)-/i, "");
+    return list.find(
+      (t) => t.id === cleaned || String(t.taskNumber) === strippedNum
+    );
+  };
 
   // Initial Load: Authenticate and Fetch Workspace Data
   useEffect(() => {
@@ -240,6 +252,20 @@ export default function WorkspacePage({
     };
   }, [currentUser, currentDate, timelineMode]);
 
+  // Open task from ?task=39 (or ?task=TASK-39 / UUID) on initial load
+  useEffect(() => {
+    if (hasAppliedInitialTaskParamRef.current || tasks.length === 0) return;
+    if (typeof window === "undefined") return;
+    const taskParam = new URLSearchParams(window.location.search).get("task");
+    hasAppliedInitialTaskParamRef.current = true;
+    if (!taskParam) return;
+    const matched = findTaskByUrlParam(taskParam, tasks);
+    if (matched) {
+      setSelectedTaskId(matched.id);
+      setIsDrawerOpen(true);
+    }
+  }, [tasks]);
+
   // Browser History (Back / Forward) Navigation Listener
   useEffect(() => {
     const handlePopState = () => {
@@ -263,6 +289,17 @@ export default function WorkspacePage({
       if (view && validViews.includes(view as NavView)) {
         setCurrentView(view as NavView);
       }
+      const taskParam = url.searchParams.get("task");
+      if (taskParam) {
+        const matched = findTaskByUrlParam(taskParam, tasksRef.current);
+        if (matched) {
+          setSelectedTaskId(matched.id);
+          setIsDrawerOpen(true);
+          return;
+        }
+      }
+      setIsDrawerOpen(false);
+      setSelectedTaskId(null);
     };
 
     window.addEventListener("popstate", handlePopState);
@@ -417,6 +454,24 @@ export default function WorkspacePage({
   const handleSelectTask = (taskId: string) => {
     setSelectedTaskId(taskId);
     setIsDrawerOpen(true);
+    if (typeof window !== "undefined") {
+      const matched = tasks.find((t) => t.id === taskId);
+      const url = new URL(window.location.href);
+      url.searchParams.set("task", matched ? String(matched.taskNumber) : taskId);
+      window.history.pushState({}, "", url.toString());
+    }
+  };
+
+  const handleCloseDrawer = () => {
+    setIsDrawerOpen(false);
+    setSelectedTaskId(null);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has("task")) {
+        url.searchParams.delete("task");
+        window.history.pushState({}, "", url.toString());
+      }
+    }
   };
 
   if (isAuthLoading) {
@@ -734,10 +789,7 @@ export default function WorkspacePage({
             <QaDetailsDrawer
               taskId={selectedTaskId}
               isOpen={isDrawerOpen}
-              onClose={() => {
-                setIsDrawerOpen(false);
-                setSelectedTaskId(null);
-              }}
+              onClose={handleCloseDrawer}
               onUpdated={handleTaskSaved}
               currentUser={currentUser}
               users={users}
@@ -749,10 +801,7 @@ export default function WorkspacePage({
           <TaskDetailsDrawer
             taskId={selectedTaskId}
             isOpen={isDrawerOpen}
-            onClose={() => {
-              setIsDrawerOpen(false);
-              setSelectedTaskId(null);
-            }}
+            onClose={handleCloseDrawer}
             onTaskUpdated={handleTaskSaved}
             onEditTask={(t) => handleEditTask(t as unknown as BacklogTask)}
             currentUser={currentUser}

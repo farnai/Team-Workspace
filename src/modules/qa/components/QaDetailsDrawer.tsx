@@ -15,6 +15,8 @@ import {
   CheckSquare,
   AlertCircle,
   Play,
+  Link2,
+  Check,
 } from "lucide-react";
 import { SubtaskStatus, TaskStatus } from "@prisma/client";
 import { formatTbilisiDateTime } from "@/lib/date";
@@ -91,6 +93,7 @@ export function QaDetailsDrawer({
   const [isFinishingTest, setIsFinishingTest] = useState(false);
 
   // File upload & preview
+  const [copiedLink, setCopiedLink] = useState(false);
   const [isUploadingFile, setIsUploadingFile] = useState(false);
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
   const [previewImageTitle, setPreviewImageTitle] = useState<string | null>(null);
@@ -358,10 +361,22 @@ export function QaDetailsDrawer({
         <div className="px-6 py-4 border-b border-stone-200 bg-emerald-50/30 flex items-start justify-between gap-3 shrink-0">
           <div className="min-w-0 flex-1 space-y-1.5">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-600 text-white text-[10px] font-black font-mono">
+              <button
+                type="button"
+                onClick={() => {
+                  if (!page || typeof window === "undefined") return;
+                  const url = `${window.location.origin}/?view=qa&task=${page.taskNumber}`;
+                  navigator.clipboard?.writeText(url);
+                  setCopiedLink(true);
+                  setTimeout(() => setCopiedLink(false), 1800);
+                }}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-black font-mono transition-colors cursor-pointer"
+                title="QA ტესტის ლინკის კოპირება"
+              >
                 <CheckSquare size={11} />
                 <span>QA-{page?.taskNumber ?? "..."}</span>
-              </span>
+                {copiedLink ? <Check size={10} /> : <Link2 size={10} className="opacity-80" />}
+              </button>
               {page?.project && (
                 <span className="px-2 py-0.5 rounded-lg bg-stone-100 text-stone-700 border border-stone-200 text-[11px] font-bold">
                   {page.project.name}
