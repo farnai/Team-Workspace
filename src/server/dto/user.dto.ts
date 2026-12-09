@@ -20,6 +20,12 @@ export const updateUserDto = z.object({
   department: z.nativeEnum(Department).optional(),
 });
 
+export const changePasswordDto = z.object({
+  currentPassword: z.string().min(1, 'მიმდინარე პაროლი სავალდებულოა'),
+  newPassword: z.string().min(6, 'ახალი პაროლი უნდა იყოს მინიმუმ 6 სიმბოლო').max(128),
+});
+
 export type CreateUserInput = z.infer<typeof createUserDto>;
 export type UpdateUserInput = z.infer<typeof updateUserDto>;
+export type ChangePasswordInput = z.infer<typeof changePasswordDto>;
 

@@ -13,6 +13,9 @@ import {
   Shield,
   Menu,
   X,
+  KeyRound,
+  Loader2,
+  CheckCircle2,
 } from "lucide-react";
 import { formatGeorgianDateShort, getDateRelativeLabel, getTbilisiTodayDate } from "@/lib/dateUtils";
 
@@ -76,6 +79,13 @@ export function Header({
 }: HeaderProps) {
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
+  const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [passwordSuccess, setPasswordSuccess] = useState(false);
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const searchContainerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -146,6 +156,47 @@ export function Header({
       if (onRefreshNotifications) onRefreshNotifications();
     } catch (err) {
       console.error("Failed to mark all notifications as read", err);
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasswordError(null);
+    setPasswordSuccess(false);
+
+    if (newPassword.length < 6) {
+      setPasswordError("ახალი პაროლი უნდა იყოს მინიმუმ 6 სიმბოლო");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError("ახალი პაროლები არ ემთხვევა");
+      return;
+    }
+
+    try {
+      setIsChangingPassword(true);
+      const res = await fetch("/api/auth/change-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "პაროლის შეცვლა ვერ მოხერხდა");
+      }
+
+      setPasswordSuccess(true);
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setTimeout(() => {
+        setShowPasswordModal(false);
+        setPasswordSuccess(false);
+      }, 1200);
+    } catch (err: unknown) {
+      setPasswordError((err as Error).message);
+    } finally {
+      setIsChangingPassword(false);
     }
   };
 
@@ -421,6 +472,19 @@ export function Header({
                   </div>
                 </div>
                 <button
+                  type="button"
+                  onClick={() => {
+                    setShowProfileMenu(false);
+                    setPasswordError(null);
+                    setPasswordSuccess(false);
+                    setShowPasswordModal(true);
+                  }}
+                  className="w-full text-left px-4 py-2 text-xs text-stone-700 hover:bg-stone-50 flex items-center gap-2 transition-colors cursor-pointer"
+                >
+                  <KeyRound size={14} className="text-stone-500" />
+                  <span>პაროლის შეცვლა</span>
+                </button>
+                <button
                   onClick={onLogout}
                   className="w-full text-left px-4 py-2 text-xs text-rose-600 hover:bg-rose-50 flex items-center gap-2 transition-colors cursor-pointer"
                 >
@@ -439,6 +503,109 @@ export function Header({
           </a>
         )}
       </div>
+
+      {/* Change Password Modal */}
+      {showPasswordModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/40 backdrop-blur-2xs animate-in fade-in duration-150"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !isChangingPassword) {
+              setShowPasswordModal(false);
+            }
+          }}
+        >
+          <div className="w-full max-w-sm bg-white rounded-2xl shadow-2xl border border-stone-200 overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-stone-100 flex items-center justify-between bg-stone-50/70">
+              <div className="flex items-center gap-2">
+                <KeyRound size={16} className="text-orange-600" />
+                <h3 className="text-sm font-extrabold text-stone-900">პაროლის შეცვლა</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPasswordModal(false)}
+                className="p-1 text-stone-400 hover:text-stone-700 rounded-lg hover:bg-stone-100 cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <form onSubmit={handleChangePassword} className="p-5 space-y-3.5 text-xs">
+              {passwordError && (
+                <div className="p-2.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl font-semibold">
+                  {passwordError}
+                </div>
+              )}
+              {passwordSuccess && (
+                <div className="p-2.5 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-xl font-semibold flex items-center gap-1.5">
+                  <CheckCircle2 size={14} />
+                  <span>პაროლი წარმატებით შეიცვალა</span>
+                </div>
+              )}
+
+              <div>
+                <label className="block font-bold text-stone-700 mb-1">
+                  მიმდინარე პაროლი
+                </label>
+                <input
+                  type="password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  required
+                  autoFocus
+                  className="w-full px-3 py-2 bg-stone-50 border border-stone-200 rounded-xl text-stone-900 focus:outline-none focus:ring-2 focus:ring-orange-500/20"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-stone-700 mb-1">
+                  ახალი პაროლი (მინ. 6 სიმბოლო)
+                </label>
+                <input
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  required
+                  minLength={6}
+                  className="w-full px-3 py-2 bg-stone-50 border border-stone-200 rounded-xl text-stone-900 focus:outline-none focus:ring-2 focus:ring-orange-500/20"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-stone-700 mb-1">
+                  ახალი პაროლის დადასტურება
+                </label>
+                <input
+                  type="password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  required
+                  minLength={6}
+                  className="w-full px-3 py-2 bg-stone-50 border border-stone-200 rounded-xl text-stone-900 focus:outline-none focus:ring-2 focus:ring-orange-500/20"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowPasswordModal(false)}
+                  disabled={isChangingPassword}
+                  className="px-3 py-1.5 border border-stone-200 text-stone-600 rounded-xl font-semibold hover:bg-stone-50 cursor-pointer"
+                >
+                  გაუქმება
+                </button>
+                <button
+                  type="submit"
+                  disabled={isChangingPassword}
+                  className="px-4 py-1.5 bg-orange-600 hover:bg-orange-700 text-white rounded-xl font-bold flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                >
+                  {isChangingPassword && <Loader2 size={13} className="animate-spin" />}
+                  <span>{isChangingPassword ? "ინახება..." : "შენახვა"}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </header>
   );
 }
