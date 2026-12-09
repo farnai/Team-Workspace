@@ -521,6 +521,7 @@ export function TaskDetailsDrawer({
 
   // Delete Subtask
   const handleDeleteSubtask = async (subtaskId: string) => {
+    if (!confirm("ნამდვილად გსურთ წაშლა?")) return;
     try {
       const res = await fetch(`/api/subtasks/${subtaskId}`, { method: "DELETE" });
       if (!res.ok) throw new Error("საბტასკის წაშლა ვერ მოხერხდა");
