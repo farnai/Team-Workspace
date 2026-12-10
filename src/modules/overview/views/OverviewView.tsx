@@ -36,6 +36,8 @@ export interface TeamMemberActivity {
     email: string;
     avatarUrl: string | null;
     role: "ADMIN" | "USER";
+    isOnline?: boolean;
+    lastSeenAt?: string | null;
   };
   currentWork: {
     taskId: string;
@@ -371,13 +373,12 @@ export function OverviewDashboard({
                         )}
                       </div>
                       <span
-                        className={`absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full border border-white ${
-                          item.currentWork
-                            ? "bg-emerald-500"
-                            : item.nextScheduledWork
-                            ? "bg-amber-500"
+                        className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${
+                          item.user.isOnline
+                            ? "bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.6)]"
                             : "bg-stone-300"
                         }`}
+                        title={item.user.isOnline ? "ონლაინ (ახლა საიტზეა)" : "ოფლაინ"}
                       />
                     </div>
                     <div className="min-w-0">

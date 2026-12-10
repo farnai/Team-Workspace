@@ -219,6 +219,30 @@ export default function WorkspacePage({
     };
   }, [router]);
 
+  // Presence Heartbeat: keep user's lastSeenAt updated while active in workspace
+  useEffect(() => {
+    if (!currentUser) return;
+
+    const sendPing = () => {
+      if (document.visibilityState === "hidden") return;
+      fetch("/api/auth/ping", { method: "POST" }).catch(() => {});
+    };
+
+    sendPing();
+    const interval = setInterval(sendPing, 45000);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        sendPing();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [currentUser]);
+
   // Load Timeline when date or mode changes
   useEffect(() => {
     if (!currentUser) return;

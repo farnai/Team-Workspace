@@ -141,6 +141,7 @@ export async function GET() {
           email: true,
           avatarUrl: true,
           role: true,
+          lastSeenAt: true,
         },
         orderBy: { name: "asc" },
       }),
@@ -250,8 +251,16 @@ export async function GET() {
         activeMembersCount++;
       }
 
+      const isOnline = Boolean(
+        u.lastSeenAt && now.getTime() - new Date(u.lastSeenAt).getTime() <= 2 * 60 * 1000
+      );
+
       return {
-        user: u,
+        user: {
+          ...u,
+          lastSeenAt: u.lastSeenAt ? u.lastSeenAt.toISOString() : null,
+          isOnline,
+        },
         currentWork: currentActiveWork,
         nextScheduledWork,
       };
