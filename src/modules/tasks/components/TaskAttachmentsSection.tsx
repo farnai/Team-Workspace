@@ -374,13 +374,15 @@ export function TaskAttachmentsSection({
                           type="text"
                           value={editLinkName}
                           onChange={(e) => setEditLinkName(e.target.value)}
-                          className="px-2.5 py-1 bg-white border border-stone-300 rounded-xl text-xs font-medium"
+                          placeholder="ბმულის სახელი (არასავალდებულო)"
+                          className="px-2.5 py-1.5 bg-white border border-stone-300 rounded-xl text-xs font-medium"
                         />
                         <input
                           type="url"
                           value={editLinkUrl}
                           onChange={(e) => setEditLinkUrl(e.target.value)}
-                          className="px-2.5 py-1 bg-white border border-stone-300 rounded-xl text-xs font-medium"
+                          placeholder="ბმულის მისამართი (https://...)"
+                          className="px-2.5 py-1.5 bg-white border border-stone-300 rounded-xl text-xs font-medium"
                         />
                       </div>
                       <div className="flex items-center justify-end gap-2">
@@ -464,7 +466,7 @@ export function TaskAttachmentsSection({
                             <button
                               onClick={() => {
                                 setEditingLinkId(att.id);
-                                setEditLinkName(att.originalName);
+                                setEditLinkName(att.originalName === att.url ? "" : att.originalName);
                                 setEditLinkUrl(att.url || "");
                               }}
                               className="p-1 text-stone-400 hover:text-stone-700 hover:bg-stone-100 rounded cursor-pointer"
