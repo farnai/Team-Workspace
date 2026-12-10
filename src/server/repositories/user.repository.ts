@@ -15,6 +15,7 @@ export const userRepository = {
         department: true,
         avatarUrl: true,
         isActive: true,
+        lastSeenAt: true,
         createdAt: true,
       },
       orderBy: { createdAt: 'asc' },

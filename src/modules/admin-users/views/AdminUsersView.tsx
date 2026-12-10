@@ -19,6 +19,7 @@ import {
   UserCheck,
 } from "lucide-react";
 import { Department } from "@prisma/client";
+import { formatTbilisiDateTime } from "@/lib/date";
 
 export interface ManagedUser {
   id: string;
@@ -28,6 +29,8 @@ export interface ManagedUser {
   department?: Department;
   avatarUrl?: string | null;
   isActive: boolean;
+  lastSeenAt?: string | null;
+  isOnline?: boolean;
   createdAt: string;
 }
 
@@ -417,7 +420,7 @@ export function AdminUsersManagement({ currentAdminId }: AdminUsersManagementPro
                   <th className="py-3 px-3">გუნდი</th>
                   <th className="py-3 px-3">როლი</th>
                   <th className="py-3 px-3">სტატუსი</th>
-                  <th className="py-3 px-3 whitespace-nowrap">რეგისტრაცია</th>
+                  <th className="py-3 px-3 whitespace-nowrap">ბოლო აქტივობა</th>
                   <th className="py-3 px-3 text-right">მოქმედებები</th>
                 </tr>
               </thead>
@@ -432,19 +435,29 @@ export function AdminUsersManagement({ currentAdminId }: AdminUsersManagementPro
                     {/* User info & avatar */}
                     <td className="py-3 px-3">
                       <div className="flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-full overflow-hidden bg-orange-100 flex items-center justify-center text-orange-700 font-bold text-xs ring-1 ring-stone-200 shrink-0">
-                          {user.avatarUrl ? (
-                            <Image
-                              src={user.avatarUrl}
-                              alt={user.name}
-                              width={28}
-                              height={28}
-                              className="w-full h-full object-cover"
-                              unoptimized
-                            />
-                          ) : (
-                            user.name.charAt(0)
-                          )}
+                        <div className="relative shrink-0">
+                          <div className="w-7 h-7 rounded-full overflow-hidden bg-orange-100 flex items-center justify-center text-orange-700 font-bold text-xs ring-1 ring-stone-200">
+                            {user.avatarUrl ? (
+                              <Image
+                                src={user.avatarUrl}
+                                alt={user.name}
+                                width={28}
+                                height={28}
+                                className="w-full h-full object-cover"
+                                unoptimized
+                              />
+                            ) : (
+                              user.name.charAt(0)
+                            )}
+                          </div>
+                          <span
+                            className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${
+                              user.isOnline
+                                ? "bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.6)]"
+                                : "bg-stone-300"
+                            }`}
+                            title={user.isOnline ? "ონლაინ (ახლა საიტზეა)" : "ოფლაინ"}
+                          />
                         </div>
                         <div className="min-w-0">
                           <div className="font-bold text-stone-900 flex items-center gap-1 truncate">
@@ -511,26 +524,50 @@ export function AdminUsersManagement({ currentAdminId }: AdminUsersManagementPro
 
                     {/* Status badge */}
                     <td className="py-3 px-3 whitespace-nowrap">
-                      {user.isActive ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/60">
-                          <CheckCircle size={11} className="text-emerald-600" />
-                          <span>აქტიური</span>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {user.isActive ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/60">
+                            <CheckCircle size={11} className="text-emerald-600" />
+                            <span>აქტიური</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200/60">
+                            <XCircle size={11} className="text-rose-600" />
+                            <span>დეაქტივირებული</span>
+                          </span>
+                        )}
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                            user.isOnline
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                              : "bg-stone-100 text-stone-500 border-stone-200/80"
+                          }`}
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              user.isOnline ? "bg-emerald-500" : "bg-stone-400"
+                            }`}
+                          />
+                          <span>{user.isOnline ? "ონლაინ" : "ოფლაინ"}</span>
                         </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200/60">
-                          <XCircle size={11} className="text-rose-600" />
-                          <span>დეაქტივირებული</span>
-                        </span>
-                      )}
+                      </div>
                     </td>
 
-                    {/* Created Date */}
+                    {/* Last Seen Date/Time */}
                     <td className="py-3 px-3 text-stone-500 whitespace-nowrap">
-                      {new Date(user.createdAt).toLocaleDateString("ka-GE", {
-                        year: "numeric",
-                        month: "short",
-                        day: "numeric",
-                      })}
+                      {user.isOnline ? (
+                        <span className="text-emerald-700 font-bold text-[11px]">
+                          ახლა საიტზეა
+                        </span>
+                      ) : user.lastSeenAt ? (
+                        <span className="text-stone-700 font-medium text-[11px]">
+                          {formatTbilisiDateTime(user.lastSeenAt)}
+                        </span>
+                      ) : (
+                        <span className="text-stone-400 italic text-[11px]">
+                          ჯერ არ შემოსულა
+                        </span>
+                      )}
                     </td>
 
                     {/* Actions */}
