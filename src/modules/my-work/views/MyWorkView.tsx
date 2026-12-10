@@ -12,6 +12,7 @@ import {
   RefreshCw,
   ChevronRight,
   Check,
+  Folder,
 } from "lucide-react";
 import { formatGeorgianDateShort, isTaskOverdue } from "@/lib/dateUtils";
 
@@ -157,8 +158,14 @@ export function MyWorkDashboard({
               <span className="font-mono text-xs font-black text-stone-500 bg-stone-100 px-2 py-0.5 rounded-md">
                 #{task.taskNumber}
               </span>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-stone-100 text-stone-700">
-                {task.project.name}
+              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-stone-100 text-stone-700">
+                <Folder
+                  size={11}
+                  fill="currentColor"
+                  style={{ color: task.project.color || "#EA580C" }}
+                  className="shrink-0"
+                />
+                <span>{task.project.name}</span>
               </span>
 
               {task.priority === "CRITICAL" && (

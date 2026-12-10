@@ -66,16 +66,20 @@ interface ProjectsViewProps {
   onNavigateToQa?: (projectId?: string) => void;
 }
 
-const PRESET_COLORS = [
-  "#EA580C", // Orange
-  "#2563EB", // Blue
-  "#7C3AED", // Purple
-  "#059669", // Emerald
-  "#E11D48", // Rose
-  "#D97706", // Amber
-  "#4F46E5", // Indigo
-  "#0891B2", // Cyan
-  "#475569", // Slate
+const PRESET_COLORS: { color: string; label: string }[] = [
+  { color: "#E03E2B", label: "სამშენებლო ფაკულტეტი" },
+  { color: "#55C2ED", label: "ენერგეტიკის ფაკულტეტი" },
+  { color: "#6A7F26", label: "სამთო გეოლოგიური და მთის მდგრადი განვითარების ფაკულტეტი" },
+  { color: "#52CC77", label: "აგრარული მეცნიერებებისა და ქიმიური ტექნოლოგიების ფაკულტეტი" },
+  { color: "#3E8CF6", label: "სატრანსპორტო სისტემები და მექანიკის ინჟინერიის ფაკულტეტი" },
+  { color: "#724DFD", label: "არქიტექტურის, ურბანისტიკის და დიზაინის ფაკულტეტი" },
+  { color: "#770055", label: "სამართლის და საერთაშორისო ურთიერთობების ფაკულტეტი" },
+  { color: "#015CFD", label: "ინფორმატიკისა და მართვის სისტემების ფაკულტეტი" },
+  { color: "#FA377E", label: "დიზაინის საერთაშორისო სკოლა" },
+  { color: "#DB4747", label: "ბიზნესტექნოლოგიების ფაკულტეტი" },
+  { color: "#013F96", label: "სოციალურ მეცნიერებათა ფაკულტეტი" },
+  { color: "#EA580C", label: "ნარინჯისფერი" },
+  { color: "#475569", label: "რუხი" },
 ];
 
 export function ProjectsView({
@@ -781,20 +785,35 @@ export function ProjectsView({
                   პროექტის ფერი
                 </label>
                 <div className="flex items-center gap-2 flex-wrap">
-                  {PRESET_COLORS.map((col) => (
-                    <button
-                      key={col}
-                      type="button"
-                      onClick={() => setProjectColor(col)}
-                      className={`w-7 h-7 rounded-xl transition-all cursor-pointer flex items-center justify-center border-2 ${
-                        projectColor === col ? "border-stone-900 scale-110 shadow-xs" : "border-transparent"
-                      }`}
-                      style={{ backgroundColor: col }}
-                      title={col}
-                    >
-                      {projectColor === col && <Check size={14} className="text-white" strokeWidth={3} />}
-                    </button>
-                  ))}
+                  {PRESET_COLORS.map(({ color: col, label }) => {
+                    const isSelected = projectColor.toUpperCase() === col.toUpperCase();
+                    return (
+                      <button
+                        key={col}
+                        type="button"
+                        onClick={() => setProjectColor(col)}
+                        className={`w-7 h-7 rounded-xl transition-all cursor-pointer flex items-center justify-center border-2 ${
+                          isSelected ? "border-stone-900 scale-110 shadow-xs" : "border-transparent"
+                        }`}
+                        style={{ backgroundColor: col }}
+                        title={`${label} (${col})`}
+                      >
+                        {isSelected && <Check size={14} className="text-white" strokeWidth={3} />}
+                      </button>
+                    );
+                  })}
+                  <label
+                    className="w-7 h-7 rounded-xl border border-stone-300 bg-white hover:bg-stone-50 flex items-center justify-center cursor-pointer text-[10px] font-bold text-stone-600"
+                    title="სხვა ფერის არჩევა"
+                  >
+                    <input
+                      type="color"
+                      value={projectColor}
+                      onChange={(e) => setProjectColor(e.target.value.toUpperCase())}
+                      className="sr-only"
+                    />
+                    +
+                  </label>
                 </div>
               </div>
 

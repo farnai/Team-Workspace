@@ -434,9 +434,9 @@ export function KanbanBoard({
   return (
     <div className="flex-1 flex flex-col h-full bg-[#F8F7F4] overflow-hidden p-3 sm:p-4 lg:p-5 space-y-3">
       {/* 1. Compact Top Bar: Status Tabs (Left) + Filter Toggle, View Switcher, New Task (Right) */}
-      <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2 shrink-0">
         {/* Status Navigation Tabs */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar text-xs font-bold select-none">
+        <div className="w-full lg:w-auto flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0.5 no-scrollbar text-xs font-bold select-none">
           <button
             onClick={() => setActiveStatusTab("ALL")}
             className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer flex items-center gap-2 whitespace-nowrap text-xs font-bold ${
@@ -544,7 +544,7 @@ export function KanbanBoard({
         </div>
 
         {/* Right Controls: Collapsible Filter/Search Toggle, View Switcher, + New Task */}
-        <div className="flex items-center gap-2 shrink-0 ml-auto">
+        <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0 lg:ml-auto">
           <button
             onClick={() => setIsFilterOpen((prev) => !prev)}
             className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-2xs border ${
@@ -595,9 +595,9 @@ export function KanbanBoard({
 
       {/* 2. Collapsible Search & Filter Bar (Opens on click) */}
       {isFilterOpen && (
-        <div className="bg-white p-2.5 sm:p-3 rounded-2xl border border-stone-200/90 shadow-2xs shrink-0 flex items-center gap-2 flex-wrap animate-in fade-in duration-150">
+        <div className="bg-white p-2.5 sm:p-3 rounded-2xl border border-stone-200/90 shadow-2xs shrink-0 grid grid-cols-1 sm:flex sm:items-center gap-2 sm:flex-wrap animate-in fade-in duration-150">
         {/* Search Input */}
-        <div className="relative flex-1 min-w-[180px] max-w-sm">
+        <div className="relative w-full sm:flex-1 sm:min-w-[180px] sm:max-w-sm">
           <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
           <input
             type="text"
@@ -617,11 +617,11 @@ export function KanbanBoard({
         </div>
 
         {/* Project Filter */}
-        <div className="relative">
+        <div className="relative w-full sm:w-auto">
           <select
             value={selectedProject}
             onChange={(e) => setSelectedProject(e.target.value)}
-            className="appearance-none bg-stone-50 border border-stone-200 hover:border-stone-300 rounded-xl pl-3 pr-7 py-1.5 text-xs font-normal text-stone-700 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
+            className="w-full sm:w-auto appearance-none bg-stone-50 border border-stone-200 hover:border-stone-300 rounded-xl pl-3 pr-7 py-1.5 text-xs font-normal text-stone-700 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
           >
             <option value="ALL">ყველა პროექტი</option>
             {projects.map((p) => (
@@ -637,11 +637,11 @@ export function KanbanBoard({
         </div>
 
         {/* Assignee Filter */}
-        <div className="relative">
+        <div className="relative w-full sm:w-auto">
           <select
             value={selectedUser}
             onChange={(e) => setSelectedUser(e.target.value)}
-            className="appearance-none bg-stone-50 border border-stone-200 hover:border-stone-300 rounded-xl pl-3 pr-7 py-1.5 text-xs font-normal text-stone-700 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
+            className="w-full sm:w-auto appearance-none bg-stone-50 border border-stone-200 hover:border-stone-300 rounded-xl pl-3 pr-7 py-1.5 text-xs font-normal text-stone-700 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
           >
             <option value="ALL">ყველა შემსრულებელი</option>
             {users.map((u) => (
@@ -723,10 +723,95 @@ export function KanbanBoard({
       {/* 4. Main Content Area: Board View (With Clean Box Design) or Table View */}
       {viewMode === "table" ? (
         /* ========================================================= */
-        /* TABLE VIEW (INTERACTIVE SORTING ON ALL HEADERS)           */
+        /* TABLE VIEW (MOBILE CARDS + DESKTOP SORTABLE TABLE)        */
         /* ========================================================= */
         <div className="flex-1 overflow-y-auto min-h-0">
-          <div className="bg-white rounded-2xl border border-stone-200/90 shadow-2xs overflow-hidden">
+          {/* Mobile Cards */}
+          <div className="md:hidden space-y-2.5">
+            {sortedTasks.map((task) => (
+              <div
+                key={task.id}
+                onClick={() => onSelectTask(task.id)}
+                className={`p-3.5 bg-white rounded-2xl border shadow-2xs space-y-2 cursor-pointer transition-colors ${
+                  selectedTaskId === task.id
+                    ? "border-blue-400 bg-blue-50/40"
+                    : "border-stone-200/90"
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap mb-1">
+                      <span className="font-mono text-[10px] font-bold text-stone-400">
+                        #{task.taskNumber}
+                      </span>
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                          TASK_STATUS_LABELS[task.status]?.bg ?? "bg-stone-100"
+                        } ${TASK_STATUS_LABELS[task.status]?.color ?? "text-stone-700"} ${
+                          TASK_STATUS_LABELS[task.status]?.border ?? "border-stone-200"
+                        }`}
+                      >
+                        {TASK_STATUS_LABELS[task.status]?.label ?? task.status}
+                      </span>
+                      <DepartmentBadge department={task.department} size="xs" />
+                    </div>
+                    <div className="text-xs font-bold text-stone-900 break-words">
+                      {task.title}
+                    </div>
+                  </div>
+                  {onDeleteTask && (
+                    <button
+                      onClick={async (e) => {
+                        e.stopPropagation();
+                        if (
+                          confirm(
+                            `დარწმუნებული ხართ, რომ გსურთ დავალების წაშლა (#${task.taskNumber}: ${task.title})?`
+                          )
+                        ) {
+                          await onDeleteTask(task.id);
+                        }
+                      }}
+                      className="p-1.5 text-stone-400 hover:text-rose-600 rounded-lg shrink-0"
+                      title="ტასკის წაშლა"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-between gap-2 text-[11px] text-stone-500 pt-1 border-t border-stone-100 flex-wrap">
+                  <span className="inline-flex items-center gap-1.5 truncate font-medium text-stone-700">
+                    {task.project && (
+                      <Folder
+                        size={12}
+                        fill="currentColor"
+                        style={{ color: task.project.color || "#EA580C" }}
+                        className="shrink-0"
+                      />
+                    )}
+                    <span className="truncate">{task.project?.name || "—"}</span>
+                  </span>
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    <span className="font-bold text-stone-700">{task.progress}%</span>
+                    {task.deadline && (
+                      <span className="flex items-center gap-1 font-semibold text-stone-600">
+                        <Calendar size={11} className="text-stone-400" />
+                        {formatGeorgianDateShort(task.deadline)}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))}
+            {sortedTasks.length === 0 && (
+              <div className="py-12 text-center bg-white rounded-2xl border border-stone-200/80 text-xs text-stone-400">
+                დავალებები ვერ მოიძებნა
+              </div>
+            )}
+          </div>
+
+          {/* Desktop Table */}
+          <div className="hidden md:block bg-white rounded-2xl border border-stone-200/90 shadow-2xs overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
@@ -759,8 +844,13 @@ export function KanbanBoard({
                       </td>
                       <td className="py-3 px-4 text-stone-600">
                         {task.project ? (
-                          <span className="inline-flex items-center gap-1 font-medium">
-                            <Folder size={12} className="text-stone-400" />
+                          <span className="inline-flex items-center gap-1.5 font-medium">
+                            <Folder
+                              size={13}
+                              fill="currentColor"
+                              style={{ color: task.project.color || "#EA580C" }}
+                              className="shrink-0"
+                            />
                             {task.project.name}
                           </span>
                         ) : (
@@ -854,11 +944,11 @@ export function KanbanBoard({
         /* ========================================================= */
         /* BOARD VIEW (MATCHING EXACT APPROVED BOX DESIGN)           */
         /* ========================================================= */
-        <div className="flex-1 overflow-x-auto overflow-y-hidden min-h-0">
+        <div className="flex-1 overflow-y-auto xl:overflow-x-auto xl:overflow-y-hidden min-h-0">
           <div
-            className={`grid gap-4 h-full ${
+            className={`grid gap-4 xl:h-full ${
               activeStatusTab === "ALL"
-                ? "grid-cols-1 md:grid-cols-2 xl:grid-cols-4 min-w-[1040px]"
+                ? "grid-cols-1 md:grid-cols-2 xl:grid-cols-4 xl:min-w-[1040px]"
                 : "grid-cols-1 max-w-xl mx-auto"
             }`}
           >
@@ -868,7 +958,7 @@ export function KanbanBoard({
                 onDragOver={(e) => handleDragOver(e, "TBD")}
                 onDragLeave={() => handleDragLeave("TBD")}
                 onDrop={(e) => handleDrop(e, "TBD")}
-                className={`flex flex-col h-full rounded-2xl border transition-all duration-150 overflow-hidden ${
+                className={`flex flex-col xl:h-full rounded-2xl border transition-all duration-150 overflow-hidden ${
                   dragOverColumn === "TBD"
                     ? "bg-amber-50/50 border-amber-400 ring-2 ring-amber-300/40"
                     : "bg-[#FAF8F5] border-amber-200/70 shadow-2xs"
@@ -924,7 +1014,7 @@ export function KanbanBoard({
                 onDragOver={(e) => handleDragOver(e, "TODO")}
                 onDragLeave={() => handleDragLeave("TODO")}
                 onDrop={(e) => handleDrop(e, "TODO")}
-                className={`flex flex-col h-full rounded-2xl border transition-all duration-150 overflow-hidden ${
+                className={`flex flex-col xl:h-full rounded-2xl border transition-all duration-150 overflow-hidden ${
                   dragOverColumn === "TODO"
                     ? "bg-blue-50/40 border-blue-400 ring-2 ring-blue-300/40"
                     : "bg-[#F8F9FA] border-stone-200/90 shadow-2xs"
@@ -977,7 +1067,7 @@ export function KanbanBoard({
                 onDragOver={(e) => handleDragOver(e, "IN_PROGRESS")}
                 onDragLeave={() => handleDragLeave("IN_PROGRESS")}
                 onDrop={(e) => handleDrop(e, "IN_PROGRESS")}
-                className={`flex flex-col h-full rounded-2xl border transition-all duration-150 overflow-hidden ${
+                className={`flex flex-col xl:h-full rounded-2xl border transition-all duration-150 overflow-hidden ${
                   dragOverColumn === "IN_PROGRESS"
                     ? "bg-blue-50/50 border-blue-400 ring-2 ring-blue-300/40"
                     : "bg-[#F8F9FA] border-stone-200/90 shadow-2xs"
@@ -1030,7 +1120,7 @@ export function KanbanBoard({
                 onDragOver={(e) => handleDragOver(e, "DONE")}
                 onDragLeave={() => handleDragLeave("DONE")}
                 onDrop={(e) => handleDrop(e, "DONE")}
-                className={`flex flex-col h-full rounded-2xl border transition-all duration-150 overflow-hidden ${
+                className={`flex flex-col xl:h-full rounded-2xl border transition-all duration-150 overflow-hidden ${
                   dragOverColumn === "DONE"
                     ? "bg-emerald-50/50 border-emerald-400 ring-2 ring-emerald-300/40"
                     : "bg-[#F8F9FA] border-stone-200/90 shadow-2xs"
@@ -1127,6 +1217,21 @@ function KanbanTaskBox({
           : "border-stone-200/90 hover:border-stone-300"
       }`}
     >
+      {/* 0. Project / Faculty Folder Badge */}
+      {task.project && (
+        <div className="flex items-center gap-1.5 mb-1.5 min-w-0">
+          <Folder
+            size={13}
+            fill="currentColor"
+            style={{ color: task.project.color || "#EA580C" }}
+            className="shrink-0"
+          />
+          <span className="text-[11px] font-semibold text-stone-600 truncate">
+            {task.project.name}
+          </span>
+        </div>
+      )}
+
       {/* 1. Task Title (Textual, Clean, Minimalist, Legible) */}
       <h4 className="text-[14px] sm:text-[15px] font-normal text-stone-900 leading-snug line-clamp-3 mb-2.5">
         {task.title}

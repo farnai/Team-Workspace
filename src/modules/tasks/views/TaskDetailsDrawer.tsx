@@ -33,6 +33,7 @@ import {
   XCircle,
   ClipboardCheck,
   Link2,
+  Folder,
 } from "lucide-react";
 import { TaskType, Priority, TaskStatus, SubtaskStatus, Department } from "@prisma/client";
 import { formatGeorgianDate, formatGeorgianDateShort, isTaskOverdue } from "@/lib/dateUtils";
@@ -1215,9 +1216,11 @@ export function TaskDetailsDrawer({
             <div className="flex items-center gap-1.5">
               {projects && projects.length > 0 && task ? (
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-stone-100 hover:bg-stone-200/70 border border-stone-200/80 transition-colors">
-                  <span
-                    className="w-2 h-2 rounded-full shrink-0"
-                    style={{ backgroundColor: task.project?.color || "#EA580C" }}
+                  <Folder
+                    size={13}
+                    fill="currentColor"
+                    style={{ color: task.project?.color || "#EA580C" }}
+                    className="shrink-0"
                   />
                   <select
                     value={task.projectId}
@@ -1235,9 +1238,11 @@ export function TaskDetailsDrawer({
               ) : (
                 task?.project && (
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-stone-100 text-stone-700 border border-stone-200/80">
-                    <span
-                      className="w-2 h-2 rounded-full shrink-0"
-                      style={{ backgroundColor: task.project.color || "#EA580C" }}
+                    <Folder
+                      size={13}
+                      fill="currentColor"
+                      style={{ color: task.project.color || "#EA580C" }}
+                      className="shrink-0"
                     />
                     <span>{task.project.name}</span>
                   </span>
