@@ -1,5 +1,23 @@
 import { getGeorgianHolidaysForYear, isDateWorkingDay } from "./calendar";
-import { formatGeorgianDate, formatGeorgianDateShort } from "./dateUtils";
+import { formatGeorgianDate, formatGeorgianDateShort, getTbilisiTodayString } from "./date";
+
+function getDaysOverdueTbilisi(deadline: Date | string, todayStr: string): number {
+  const targetStr =
+    typeof deadline === "string" && deadline.length >= 10
+      ? deadline.slice(0, 10)
+      : new Intl.DateTimeFormat("en-CA", {
+          timeZone: "Asia/Tbilisi",
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+        }).format(new Date(deadline));
+
+  if (targetStr >= todayStr) return 0;
+  const [ty, tm, td] = todayStr.split("-").map(Number);
+  const [dy, dm, dd] = targetStr.split("-").map(Number);
+  const diffMs = Date.UTC(ty, tm - 1, td) - Date.UTC(dy, dm - 1, dd);
+  return Math.max(1, Math.round(diffMs / (1000 * 60 * 60 * 24)));
+}
 
 export interface ConflictItem {
   type:
@@ -161,18 +179,14 @@ export function detectTaskConflicts(
     });
   }
 
-  // 2. Overdue task (overall deadline)
-  const now = new Date();
-  if (
-    taskDeadline &&
-    taskDeadline < now &&
-    task.status !== "DONE" &&
-    task.status !== "CANCELLED"
-  ) {
-    const daysOverdue = Math.max(
-      1,
-      Math.floor((now.getTime() - taskDeadline.getTime()) / (1000 * 60 * 60 * 24))
-    );
+  // 2. Overdue task (overall deadline — only after full Tbilisi calendar day passes)
+  const todayStr = getTbilisiTodayString();
+  const daysOverdue =
+    taskDeadline && task.status !== "DONE" && task.status !== "CANCELLED"
+      ? getDaysOverdueTbilisi(task.deadline!, todayStr)
+      : 0;
+
+  if (taskDeadline && daysOverdue > 0) {
     const deadlineFormatted = formatGeorgianDate(taskDeadline);
     const stateDesc = getTaskStateDescription(task);
 
@@ -204,11 +218,8 @@ export function detectTaskConflicts(
     const activeStage = task.stages.find((s) => s.isActive && !s.isCompleted);
     if (activeStage && activeStage.deadline) {
       const stageDeadline = new Date(activeStage.deadline);
-      if (stageDeadline < now) {
-        const stageDaysOverdue = Math.max(
-          1,
-          Math.floor((now.getTime() - stageDeadline.getTime()) / (1000 * 60 * 60 * 24))
-        );
+      const stageDaysOverdue = getDaysOverdueTbilisi(activeStage.deadline, todayStr);
+      if (stageDaysOverdue > 0) {
         const stageAssignees =
           activeStage.assignments?.map((a) => a.user.name).filter(Boolean) || [];
         const stageResponsible =
@@ -243,7 +254,7 @@ export function detectTaskConflicts(
   }
 
   // 4. Task is paused while scheduled in current timeframe
-  if (task.status === "PAUSED" && taskDeadline && taskDeadline >= now) {
+  if (task.status === "PAUSED" && taskDeadline && daysOverdue === 0) {
     const pauseReasonText = task.pauseReason
       ? `მიზეზი: „${task.pauseReason}“`
       : "შეჩერების მიზეზი მითითებული არ არის";
