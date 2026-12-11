@@ -12,6 +12,7 @@ import {
   ChevronDown,
   ChevronUp,
   Lock,
+  Folder,
 } from "lucide-react";
 import {
   formatGeorgianDate,
@@ -839,6 +840,20 @@ export function VerticalTimeline({
                                 <span className="text-[10px] font-mono text-stone-400 shrink-0">
                                   #{t.taskNumber}
                                 </span>
+                                {t.project && (
+                                  <span
+                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-stone-100/90 border border-stone-200/70 text-[10px] font-semibold text-stone-700 shrink-0 max-w-[110px] sm:max-w-[150px]"
+                                    title={t.project.name}
+                                  >
+                                    <Folder
+                                      size={10}
+                                      fill="currentColor"
+                                      style={{ color: t.project.color || "#EA580C" }}
+                                      className="shrink-0"
+                                    />
+                                    <span className="truncate">{t.project.name}</span>
+                                  </span>
+                                )}
                                 <h4 className="text-xs font-medium text-stone-800 truncate">
                                   {t.title}
                                 </h4>
@@ -895,6 +910,20 @@ export function VerticalTimeline({
                               <span className="text-[10px] font-mono font-bold text-stone-400 shrink-0">
                                 #{t.taskNumber}
                               </span>
+                              {t.project && (
+                                <span
+                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-stone-100/90 border border-stone-200/70 text-[10px] font-semibold text-stone-700 shrink-0 max-w-[110px] sm:max-w-[160px]"
+                                  title={t.project.name}
+                                >
+                                  <Folder
+                                    size={10}
+                                    fill="currentColor"
+                                    style={{ color: t.project.color || "#EA580C" }}
+                                    className="shrink-0"
+                                  />
+                                  <span className="truncate">{t.project.name}</span>
+                                </span>
+                              )}
                               <h4 className="text-xs font-semibold text-stone-900 truncate">
                                 {t.title}
                               </h4>
