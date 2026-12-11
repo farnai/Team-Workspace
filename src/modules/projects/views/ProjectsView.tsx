@@ -522,24 +522,29 @@ export function ProjectsView({
                         )}
                       </div>
 
-                      {/* Assignee Avatar */}
-                      {task.assignments && task.assignments[0]?.user && (
-                        <div
-                          className="w-6 h-6 rounded-full overflow-hidden border border-white shadow-2xs shrink-0 flex items-center justify-center bg-stone-200 text-[10px] font-bold text-stone-700"
-                          title={task.assignments[0].user.name}
-                        >
-                          {task.assignments[0].user.avatarUrl ? (
-                            <Image
-                              src={task.assignments[0].user.avatarUrl}
-                              alt={task.assignments[0].user.name}
-                              width={24}
-                              height={24}
-                              className="w-full h-full object-cover"
-                              unoptimized
-                            />
-                          ) : (
-                            task.assignments[0].user.name.charAt(0)
-                          )}
+                      {/* Assignee Avatars (all assigned users) */}
+                      {task.assignments && task.assignments.length > 0 && (
+                        <div className="flex items-center -space-x-1.5 shrink-0">
+                          {task.assignments.map((a) => (
+                            <div
+                              key={a.user.id}
+                              className="w-6 h-6 rounded-full overflow-hidden border border-white shadow-2xs shrink-0 flex items-center justify-center bg-stone-200 text-[10px] font-bold text-stone-700"
+                              title={a.user.name}
+                            >
+                              {a.user.avatarUrl ? (
+                                <Image
+                                  src={a.user.avatarUrl}
+                                  alt={a.user.name}
+                                  width={24}
+                                  height={24}
+                                  className="w-full h-full object-cover"
+                                  unoptimized
+                                />
+                              ) : (
+                                a.user.name.charAt(0)
+                              )}
+                            </div>
+                          ))}
                         </div>
                       )}
                     </div>

@@ -792,6 +792,19 @@ export function KanbanBoard({
                     <span className="truncate">{task.project?.name || "—"}</span>
                   </span>
                   <div className="flex items-center gap-2.5 shrink-0">
+                    {task.assignments && task.assignments.length > 0 && (
+                      <div className="flex items-center -space-x-1.5">
+                        {task.assignments.map((a) => (
+                          <div
+                            key={a.user.id}
+                            className="w-5 h-5 rounded-full bg-stone-200 border border-white flex items-center justify-center text-[8px] font-bold text-stone-700 shadow-2xs"
+                            title={a.user.name}
+                          >
+                            {a.user.name.charAt(0)}
+                          </div>
+                        ))}
+                      </div>
+                    )}
                     <span className="font-bold text-stone-700">{task.progress}%</span>
                     {task.deadline && (
                       <span className="flex items-center gap-1 font-semibold text-stone-600">
@@ -877,9 +890,9 @@ export function KanbanBoard({
                         </span>
                       </td>
                       <td className="py-3 px-4">
-                        <div className="flex items-center -space-x-1.5">
+                        <div className="flex items-center -space-x-1.5 flex-wrap">
                           {task.assignments && task.assignments.length > 0 ? (
-                            task.assignments.slice(0, 3).map((a) => (
+                            task.assignments.map((a) => (
                               <div
                                 key={a.user.id}
                                 className="w-5 h-5 rounded-full bg-stone-200 border border-white flex items-center justify-center text-[8px] font-bold text-stone-700 shadow-2xs"
@@ -1202,7 +1215,24 @@ function KanbanTaskBox({
     return `SSP-${task.taskNumber}`;
   }, [task.project, task.taskNumber]);
 
-  const primaryAssignee = task.assignments?.[0]?.user;
+  const assignees = useMemo(() => {
+    const map = new Map<string, { id: string; name: string; avatarUrl?: string | null }>();
+    (task.assignments || []).forEach((a) => {
+      if (a.user?.id && !map.has(a.user.id)) {
+        map.set(a.user.id, a.user);
+      }
+    });
+    ((task as { stages?: { assignments?: { user?: { id: string; name: string; avatarUrl?: string | null } }[] }[] }).stages || []).forEach(
+      (s) => {
+        (s.assignments || []).forEach((a) => {
+          if (a.user?.id && !map.has(a.user.id)) {
+            map.set(a.user.id, a.user);
+          }
+        });
+      }
+    );
+    return Array.from(map.values());
+  }, [task]);
 
   return (
     <div
@@ -1269,24 +1299,29 @@ function KanbanTaskBox({
           )}
         </div>
 
-        {/* Assignee Avatar (ONLY if someone is assigned) */}
-        {primaryAssignee && (
-          <div
-            className="w-6 h-6 rounded-full overflow-hidden border border-white shadow-2xs shrink-0 flex items-center justify-center bg-stone-200 text-[10px] font-bold text-stone-700"
-            title={primaryAssignee.name}
-          >
-            {primaryAssignee.avatarUrl ? (
-              <Image
-                src={primaryAssignee.avatarUrl}
-                alt={primaryAssignee.name}
-                width={24}
-                height={24}
-                className="w-full h-full object-cover"
-                unoptimized
-              />
-            ) : (
-              primaryAssignee.name.charAt(0)
-            )}
+        {/* Assignee Avatars (all assigned users) */}
+        {assignees.length > 0 && (
+          <div className="flex items-center -space-x-1.5 shrink-0">
+            {assignees.map((u) => (
+              <div
+                key={u.id}
+                className="w-6 h-6 rounded-full overflow-hidden border border-white shadow-2xs shrink-0 flex items-center justify-center bg-stone-200 text-[10px] font-bold text-stone-700"
+                title={u.name}
+              >
+                {u.avatarUrl ? (
+                  <Image
+                    src={u.avatarUrl}
+                    alt={u.name}
+                    width={24}
+                    height={24}
+                    className="w-full h-full object-cover"
+                    unoptimized
+                  />
+                ) : (
+                  u.name.charAt(0)
+                )}
+              </div>
+            ))}
           </div>
         )}
       </div>
