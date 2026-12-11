@@ -716,12 +716,29 @@ export default function WorkspacePage({
               />
             </div>
           ) : currentView === "my-work" ? (
-            <div className="flex-1 overflow-y-auto min-h-0 bg-stone-50/50">
+            <div className="flex-1 flex overflow-hidden min-h-0 w-full h-full">
               <MyWorkDashboard
                 currentUserId={currentUser.id}
                 onSelectTask={handleSelectTask}
                 selectedTaskId={selectedTaskId}
                 refreshKey={workloadRefreshKey}
+                tasks={tasks}
+                projects={projects}
+                users={users}
+                isAdmin={currentUser.role === "ADMIN"}
+                externalSearchQuery={searchQuery}
+                onOpenNewTask={handleOpenNewTask}
+                onEditTask={handleEditTask}
+                onStatusChange={handleStatusChange}
+                onDeleteTask={handleTaskDelete}
+                onNavigateToTimeline={() => {
+                  setCurrentView("timeline");
+                  if (typeof window !== "undefined") {
+                    const url = new URL(window.location.href);
+                    url.searchParams.set("view", "timeline");
+                    window.history.pushState({}, "", url.toString());
+                  }
+                }}
               />
             </div>
           ) : currentView === "workload" ? (
