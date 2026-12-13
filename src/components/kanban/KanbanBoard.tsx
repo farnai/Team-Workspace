@@ -56,6 +56,7 @@ interface KanbanBoardProps {
   onNavigateToTimeline?: () => void;
   externalSearchQuery?: string;
   isQAView?: boolean;
+  mySubtasksCountByTaskId?: Record<string, number>;
 }
 
 type KanbanColumnId = "TBD" | "TODO" | "IN_PROGRESS" | "DONE";
@@ -84,6 +85,7 @@ export function KanbanBoard({
   users,
   externalSearchQuery,
   isQAView = false,
+  mySubtasksCountByTaskId,
 }: KanbanBoardProps) {
   // View mode switcher: Board (დაფა) vs Table (ცხრილი) — default to board
   const [viewMode, setViewMode] = useState<"board" | "table">("board");
@@ -998,6 +1000,7 @@ export function KanbanBoard({
                       key={task.id}
                       task={task}
                       isSelected={selectedTaskId === task.id}
+                      mySubtasksCount={mySubtasksCountByTaskId?.[task.id]}
                       onSelect={() => onSelectTask(task.id)}
                       onDragStart={(e) => handleDragStart(e, task.id)}
                       onDragEnd={handleDragEnd}
@@ -1050,6 +1053,7 @@ export function KanbanBoard({
                       key={task.id}
                       task={task}
                       isSelected={selectedTaskId === task.id}
+                      mySubtasksCount={mySubtasksCountByTaskId?.[task.id]}
                       onSelect={() => onSelectTask(task.id)}
                       onDragStart={(e) => handleDragStart(e, task.id)}
                       onDragEnd={handleDragEnd}
@@ -1103,6 +1107,7 @@ export function KanbanBoard({
                       key={task.id}
                       task={task}
                       isSelected={selectedTaskId === task.id}
+                      mySubtasksCount={mySubtasksCountByTaskId?.[task.id]}
                       onSelect={() => onSelectTask(task.id)}
                       onDragStart={(e) => handleDragStart(e, task.id)}
                       onDragEnd={handleDragEnd}
@@ -1156,6 +1161,7 @@ export function KanbanBoard({
                       key={task.id}
                       task={task}
                       isSelected={selectedTaskId === task.id}
+                      mySubtasksCount={mySubtasksCountByTaskId?.[task.id]}
                       onSelect={() => onSelectTask(task.id)}
                       onDragStart={(e) => handleDragStart(e, task.id)}
                       onDragEnd={handleDragEnd}
@@ -1192,6 +1198,7 @@ export function KanbanBoard({
 interface KanbanTaskBoxProps {
   task: BacklogTask;
   isSelected: boolean;
+  mySubtasksCount?: number;
   onSelect: () => void;
   onDragStart: (e: React.DragEvent) => void;
   onDragEnd: () => void;
@@ -1200,6 +1207,7 @@ interface KanbanTaskBoxProps {
 function KanbanTaskBox({
   task,
   isSelected,
+  mySubtasksCount,
   onSelect,
   onDragStart,
   onDragEnd,
@@ -1295,6 +1303,14 @@ function KanbanTaskBox({
           {task.type === TaskType.QA && (
             <span className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-teal-50 text-teal-700 border border-teal-200">
               QA ტესტი
+            </span>
+          )}
+          {mySubtasksCount !== undefined && mySubtasksCount > 0 && (
+            <span
+              className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200"
+              title="თქვენზე მონიშნული შეუსრულებელი ქვე-დავალებები"
+            >
+              ☑ {mySubtasksCount} ქვე-დავ.
             </span>
           )}
         </div>
