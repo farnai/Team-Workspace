@@ -17,9 +17,11 @@ import {
   Edit3,
   UserX,
   UserCheck,
+  History,
 } from "lucide-react";
 import { Department } from "@prisma/client";
 import { formatTbilisiDateTime } from "@/lib/date";
+import { UserActivityDrawer } from "@/components/audit/UserActivityDrawer";
 
 export interface ManagedUser {
   id: string;
@@ -36,9 +38,15 @@ export interface ManagedUser {
 
 interface AdminUsersManagementProps {
   currentAdminId: string;
+  onInspectUser?: (userId: string) => void;
 }
 
-export function AdminUsersManagement({ currentAdminId }: AdminUsersManagementProps) {
+export function AdminUsersManagement({ currentAdminId, onInspectUser }: AdminUsersManagementProps) {
+  const [localInspectedUserId, setLocalInspectedUserId] = useState<string | null>(null);
+  const handleInspectUser = (id: string) => {
+    if (onInspectUser) onInspectUser(id);
+    else setLocalInspectedUserId(id);
+  };
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -461,7 +469,14 @@ export function AdminUsersManagement({ currentAdminId }: AdminUsersManagementPro
                         </div>
                         <div className="min-w-0">
                           <div className="font-bold text-stone-900 flex items-center gap-1 truncate">
-                            <span className="truncate">{user.name}</span>
+                            <button
+                              type="button"
+                              onClick={() => handleInspectUser(user.id)}
+                              className="truncate hover:text-orange-600 transition-colors cursor-pointer text-left"
+                              title="მომხმარებლის ისტორიის ნახვა"
+                            >
+                              {user.name}
+                            </button>
                             {user.id === currentAdminId && (
                               <span className="text-[10px] text-stone-400 font-normal shrink-0">
                                 (თქვენ)
@@ -573,6 +588,15 @@ export function AdminUsersManagement({ currentAdminId }: AdminUsersManagementPro
                     {/* Actions */}
                     <td className="py-3 px-3 text-right">
                       <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => handleInspectUser(user.id)}
+                          className="p-1.5 bg-stone-50 hover:bg-stone-100 text-stone-700 border border-stone-200 rounded-lg transition-colors cursor-pointer"
+                          title="მოქმედებების ისტორია"
+                        >
+                          <History size={14} />
+                        </button>
+
                         <button
                           onClick={() => openEditUserModal(user)}
                           className="p-1.5 bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200/60 rounded-lg transition-colors cursor-pointer"
@@ -947,6 +971,10 @@ export function AdminUsersManagement({ currentAdminId }: AdminUsersManagementPro
           </div>
         </div>
       )}
+      <UserActivityDrawer
+        userId={localInspectedUserId}
+        onClose={() => setLocalInspectedUserId(null)}
+      />
     </div>
   );
 }

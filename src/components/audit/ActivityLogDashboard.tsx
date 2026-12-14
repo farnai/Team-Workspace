@@ -74,6 +74,7 @@ export interface AuditEventItem {
 
 interface ActivityLogDashboardProps {
   onSelectTask: (taskId: string) => void;
+  onInspectUser?: (userId: string) => void;
   users: Array<{ id: string; name: string; avatarUrl?: string | null }>;
   currentUser?: { id: string; name: string; role: Role };
 }
@@ -340,6 +341,7 @@ function formatRelativeTime(isoString: string): string {
 
 export function ActivityLogDashboard({
   onSelectTask,
+  onInspectUser,
   users,
   currentUser,
 }: ActivityLogDashboardProps) {
@@ -852,9 +854,20 @@ export function ActivityLogDashboard({
                               </div>
                             )}
 
-                            <span className="text-xs font-extrabold text-stone-900">
-                              {event.actor.name}
-                            </span>
+                            {onInspectUser ? (
+                              <button
+                                type="button"
+                                onClick={() => onInspectUser(event.actor.id)}
+                                className="text-xs font-extrabold text-stone-900 hover:text-orange-600 transition-colors cursor-pointer"
+                                title="მომხმარებლის სრული ისტორია"
+                              >
+                                {event.actor.name}
+                              </button>
+                            ) : (
+                              <span className="text-xs font-extrabold text-stone-900">
+                                {event.actor.name}
+                              </span>
+                            )}
 
                             {event.actor.role === "ADMIN" && (
                               <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">
@@ -1019,9 +1032,20 @@ export function ActivityLogDashboard({
                                 {event.actor.name.charAt(0)}
                               </div>
                             )}
-                            <span className="font-bold text-stone-800">
-                              {event.actor.name}
-                            </span>
+                            {onInspectUser ? (
+                              <button
+                                type="button"
+                                onClick={() => onInspectUser(event.actor.id)}
+                                className="font-bold text-stone-800 hover:text-orange-600 transition-colors cursor-pointer"
+                                title="მომხმარებლის სრული ისტორია"
+                              >
+                                {event.actor.name}
+                              </button>
+                            ) : (
+                              <span className="font-bold text-stone-800">
+                                {event.actor.name}
+                              </span>
+                            )}
                             {event.actor.role === "ADMIN" && (
                               <span className="text-[8px] font-bold px-1 rounded bg-amber-50 text-amber-700 border border-amber-200">
                                 Admin

@@ -38,6 +38,7 @@ interface ReportsDashboardProps {
   projects: ProjectOption[];
   users: UserOption[];
   onSelectTask?: (taskId: string) => void;
+  onInspectUser?: (userId: string) => void;
 }
 
 type Timeframe = "7D" | "30D" | "90D" | "ALL";
@@ -81,6 +82,7 @@ export function ReportsDashboard({
   projects,
   users,
   onSelectTask,
+  onInspectUser,
 }: ReportsDashboardProps) {
   const [activeTab, setActiveTab] = useState<ReportTab>("overview");
   const [timeframe, setTimeframe] = useState<Timeframe>("ALL");
@@ -883,7 +885,7 @@ export function ReportsDashboard({
             {selectedUserDetail && (
               <div className="mt-4 pt-4 border-t border-stone-200 space-y-4 animate-in fade-in duration-150">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-sm font-black text-stone-900">
                       {selectedUserDetail.name} — დეტალური ჩაშლა
                     </span>
@@ -891,6 +893,16 @@ export function ReportsDashboard({
                       ვადების დაცვა: {selectedUserDetail.onTimePct}%
                     </span>
                   </div>
+                  {onInspectUser && (
+                    <button
+                      type="button"
+                      onClick={() => onInspectUser(selectedUserDetail.id)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-100 hover:bg-orange-50 text-stone-700 hover:text-orange-700 border border-stone-200 hover:border-orange-200 text-xs font-bold transition-colors cursor-pointer"
+                    >
+                      <History size={13} />
+                      <span>სრული ისტორია</span>
+                    </button>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

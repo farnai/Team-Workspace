@@ -20,6 +20,7 @@ import { QaCheckModal } from "@/modules/qa/components/QaCheckModal";
 import { QaDetailsDrawer } from "@/modules/qa/components/QaDetailsDrawer";
 import { ReportsDashboard } from "@/components/reports/ReportsDashboard";
 import { ActivityLogDashboard } from "@/components/audit/ActivityLogDashboard";
+import { UserActivityDrawer } from "@/components/audit/UserActivityDrawer";
 import { ProjectsView } from "@/components/projects/ProjectsView";
 import { TaskStatus, Department, TaskType } from "@prisma/client";
 import { format } from "date-fns";
@@ -54,6 +55,7 @@ export default function WorkspacePage({
   // Authentication & Session State
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
   const [isAuthLoading, setIsAuthLoading] = useState(true);
+  const [inspectedUserId, setInspectedUserId] = useState<string | null>(null);
 
   // Navigation & View State
   const [currentView, setCurrentView] = useState<NavView>(() => {
@@ -713,6 +715,7 @@ export default function WorkspacePage({
                 projects={projects}
                 users={users}
                 onSelectTask={handleSelectTask}
+                onInspectUser={setInspectedUserId}
               />
             </div>
           ) : currentView === "my-work" ? (
@@ -755,13 +758,17 @@ export default function WorkspacePage({
             <div className="flex-1 flex overflow-hidden min-h-0 w-full h-full">
               <ActivityLogDashboard
                 onSelectTask={handleSelectTask}
+                onInspectUser={setInspectedUserId}
                 users={users}
                 currentUser={currentUser}
               />
             </div>
           ) : currentView === "users" ? (
             <div className="flex-1 overflow-y-auto min-h-0 bg-stone-50/50">
-              <AdminUsersManagement currentAdminId={currentUser.id} />
+              <AdminUsersManagement
+                currentAdminId={currentUser.id}
+                onInspectUser={setInspectedUserId}
+              />
             </div>
           ) : currentView === "settings" ? (
             <div className="flex-1 overflow-y-auto min-h-0 bg-stone-50/50">
@@ -883,6 +890,16 @@ export default function WorkspacePage({
           editingTask={editingQaTask}
         />
       )}
+
+      {/* Single User Activity History Drawer */}
+      <UserActivityDrawer
+        userId={inspectedUserId}
+        onClose={() => setInspectedUserId(null)}
+        onSelectTask={(taskId) => {
+          setInspectedUserId(null);
+          handleSelectTask(taskId);
+        }}
+      />
     </div>
   );
 }
