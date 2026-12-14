@@ -8,20 +8,18 @@ import {
   Folder,
   Users,
   ShieldCheck,
-  Pause,
-  Ban,
   Download,
-  Code2,
-  PenTool,
-  CheckSquare,
-  Timer,
   BarChart3,
   History,
+  ListChecks,
+  ChevronRight,
+  X,
 } from "lucide-react";
-import { TaskType, Priority, TaskStatus, Department } from "@prisma/client";
+import { TaskType, TaskStatus, Department } from "@prisma/client";
 import { BacklogTask } from "@/components/SharedBacklog";
 import { isTaskOverdue } from "@/lib/dateUtils";
-import { isTbilisiToday, getTbilisiTodayDate, formatTbilisiDateTime } from "@/lib/date";
+import { isTbilisiToday, formatTbilisiDateTime } from "@/lib/date";
+import { TASK_STATUS_LABELS } from "@/lib/labels";
 
 interface ProjectOption {
   id: string;
@@ -43,7 +41,7 @@ interface ReportsDashboardProps {
 }
 
 type Timeframe = "7D" | "30D" | "90D" | "ALL";
-type ReportTab = "overview" | "team_projects" | "qa";
+type ReportTab = "overview" | "projects" | "qa";
 
 const GEORGIAN_MONTHS = [
   "იანვარი",
@@ -67,6 +65,17 @@ function formatGeorgianDate(dateStr: string | null | undefined): string {
   return `${d.getDate()} ${GEORGIAN_MONTHS[d.getMonth()]}`;
 }
 
+interface SubtaskExtended {
+  id: string;
+  title?: string;
+  status: string;
+  deadline?: string | null;
+  completedAt?: string | null;
+  completedById?: string | null;
+  completedBy?: { id: string; name: string } | null;
+  assignments?: { user?: { id: string; name: string } | null }[];
+}
+
 export function ReportsDashboard({
   tasks,
   projects,
@@ -74,9 +83,10 @@ export function ReportsDashboard({
   onSelectTask,
 }: ReportsDashboardProps) {
   const [activeTab, setActiveTab] = useState<ReportTab>("overview");
-  const [timeframe, setTimeframe] = useState<Timeframe>("30D");
+  const [timeframe, setTimeframe] = useState<Timeframe>("ALL");
   const [selectedProject, setSelectedProject] = useState<string>("ALL");
   const [selectedUser, setSelectedUser] = useState<string>("ALL");
+  const [showEmptyProjects, setShowEmptyProjects] = useState(false);
   const [selectedMonth, setSelectedMonth] = useState<string>(() => {
     const now = new Date();
     const y = now.getFullYear();
@@ -84,7 +94,7 @@ export function ReportsDashboard({
     return `${y}-${m}`;
   });
 
-  // Dynamically generate available month options from current date and tasks
+  // Dynamically generate available month options
   const availableMonths = useMemo(() => {
     const monthsSet = new Set<string>();
     const now = new Date();
@@ -93,9 +103,7 @@ export function ReportsDashboard({
 
     for (let i = -6; i <= 2; i++) {
       const d = new Date(currentY, currentM + i, 1);
-      const y = d.getFullYear();
-      const m = String(d.getMonth() + 1).padStart(2, "0");
-      monthsSet.add(`${y}-${m}`);
+      monthsSet.add(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
     }
 
     tasks.forEach((t) => {
@@ -103,39 +111,37 @@ export function ReportsDashboard({
         if (dateStr) {
           const d = new Date(dateStr);
           if (!isNaN(d.getTime())) {
-            const y = d.getFullYear();
-            const m = String(d.getMonth() + 1).padStart(2, "0");
-            monthsSet.add(`${y}-${m}`);
+            monthsSet.add(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
           }
         }
       });
     });
 
     const currentKey = `${currentY}-${String(currentM + 1).padStart(2, "0")}`;
-    const sorted = Array.from(monthsSet).sort().reverse();
-
-    return sorted.map((key) => {
-      const [yStr, mStr] = key.split("-");
-      const year = parseInt(yStr, 10);
-      const monthIdx = parseInt(mStr, 10) - 1;
-      const monthName = GEORGIAN_MONTHS[monthIdx] || "";
-      const isCurrent = key === currentKey;
-      return {
-        key,
-        label: `${monthName} ${year}${isCurrent ? " (მიმდინარე თვე)" : ""}`,
-      };
-    });
+    return Array.from(monthsSet)
+      .sort()
+      .reverse()
+      .map((key) => {
+        const [yStr, mStr] = key.split("-");
+        const year = parseInt(yStr, 10);
+        const monthIdx = parseInt(mStr, 10) - 1;
+        const monthName = GEORGIAN_MONTHS[monthIdx] || "";
+        return {
+          key,
+          label: `${monthName} ${year}${key === currentKey ? " (მიმდინარე თვე)" : ""}`,
+        };
+      });
   }, [tasks]);
 
-  // Calculate month interval bounds for selectedMonth
   const monthBounds = useMemo(() => {
     if (selectedMonth === "ALL") return null;
     const [yStr, mStr] = selectedMonth.split("-");
     const year = parseInt(yStr, 10);
     const monthIndex = parseInt(mStr, 10) - 1;
-    const start = new Date(year, monthIndex, 1, 0, 0, 0, 0);
-    const end = new Date(year, monthIndex + 1, 0, 23, 59, 59, 999);
-    return { start, end };
+    return {
+      start: new Date(year, monthIndex, 1, 0, 0, 0, 0),
+      end: new Date(year, monthIndex + 1, 0, 23, 59, 59, 999),
+    };
   }, [selectedMonth]);
 
   const cutoffDate = useMemo(() => {
@@ -147,74 +153,54 @@ export function ReportsDashboard({
     return d;
   }, [timeframe]);
 
-  // Separate Regular Tasks from QA Pages
-  const filteredTasks = useMemo(() => {
-    const now = new Date();
+  const isWithinPeriod = useMemo(() => {
+    return (dateStr?: string | null) => {
+      if (!monthBounds && !cutoffDate) return true;
+      if (!dateStr) return false;
+      const d = new Date(dateStr);
+      if (isNaN(d.getTime())) return false;
+      if (monthBounds) return d >= monthBounds.start && d <= monthBounds.end;
+      if (cutoffDate) return d >= cutoffDate;
+      return true;
+    };
+  }, [monthBounds, cutoffDate]);
 
-    return tasks.filter((task) => {
-      if (task.status === TaskStatus.CANCELLED) return false;
-      // Exclude QA pages from regular task metrics (they have dedicated QA analytics)
-      if (task.department === Department.QA || task.type === TaskType.QA) return false;
+  const taskHasUser = (t: BacklogTask, userId: string) =>
+    (t.assignments || []).some((a) => a.user?.id === userId) ||
+    (t.stages || []).some((s) => {
+      const stageAssignees =
+        (s as { assignments?: { user?: { id: string } }[] }).assignments || [];
+      return stageAssignees.some((a) => a.user?.id === userId);
+    });
 
-      if (selectedProject !== "ALL" && task.projectId !== selectedProject) {
-        return false;
-      }
-
-      if (
-        selectedUser !== "ALL" &&
-        !(task.assignments || []).some((a) => a.user?.id === selectedUser)
-      ) {
-        return false;
-      }
-
-      if (monthBounds) {
-        const { start: monthStart, end: monthEnd } = monthBounds;
-        const taskStart = task.startDate
-          ? new Date(task.startDate)
-          : task.createdAt
-          ? new Date(task.createdAt)
-          : null;
-
-        const effectiveEnd =
-          task.status === TaskStatus.DONE
-            ? task.completedAt
-              ? new Date(task.completedAt)
-              : task.deadline
-              ? new Date(task.deadline)
-              : now
-            : task.deadline && new Date(task.deadline) > now
-            ? new Date(task.deadline)
-            : now;
-
-        if (taskStart && effectiveEnd) {
-          if (taskStart > monthEnd || effectiveEnd < monthStart) return false;
-        } else if (taskStart) {
-          if (task.status !== TaskStatus.DONE) {
-            if (taskStart > monthEnd) return false;
-          } else if (taskStart < monthStart || taskStart > monthEnd) {
-            return false;
-          }
-        } else if (effectiveEnd && effectiveEnd < monthStart) {
-          return false;
-        }
-      } else if (cutoffDate) {
-        const taskDate = task.startDate
-          ? new Date(task.startDate)
-          : task.deadline
-          ? new Date(task.deadline)
-          : task.createdAt
-          ? new Date(task.createdAt)
-          : null;
-        if (taskDate && taskDate < cutoffDate && task.status === TaskStatus.DONE) {
-          return false;
-        }
-      }
-
+  // Base non-QA tasks filtered by Project (used for accurate completed subtasks and user stats)
+  const regularTasksInProject = useMemo(() => {
+    return tasks.filter((t) => {
+      if (t.status === TaskStatus.CANCELLED) return false;
+      if (t.department === Department.QA || t.type === TaskType.QA) return false;
+      if (selectedProject !== "ALL" && t.projectId !== selectedProject) return false;
       return true;
     });
-  }, [tasks, cutoffDate, selectedProject, selectedUser, monthBounds]);
+  }, [tasks, selectedProject]);
 
-  // QA Pages & Test Runs in the selected period
+  // Regular tasks filtered by selectedUser + period
+  const filteredTasks = useMemo(() => {
+    return regularTasksInProject.filter((t) => {
+      if (selectedUser !== "ALL" && !taskHasUser(t, selectedUser)) {
+        return false;
+      }
+      if (t.status === TaskStatus.DONE) {
+        return isWithinPeriod(t.completedAt || t.deadline || t.createdAt);
+      }
+      // Active/unfinished tasks are always relevant unless strictly created after selected month
+      if (monthBounds && t.createdAt) {
+        return new Date(t.createdAt) <= monthBounds.end;
+      }
+      return true;
+    });
+  }, [regularTasksInProject, selectedUser, isWithinPeriod, monthBounds]);
+
+  // QA Pages & Test Runs
   const qaAnalytics = useMemo(() => {
     const qaPages = tasks.filter((t) => {
       if (t.status === TaskStatus.CANCELLED) return false;
@@ -247,13 +233,7 @@ export function ReportsDashboard({
       for (const ev of p.auditEvents || []) {
         if (ev.action !== "TEST_RUN_RECORDED") continue;
         if (selectedUser !== "ALL" && ev.actor.id !== selectedUser) continue;
-
-        const evDate = new Date(ev.createdAt);
-        if (monthBounds) {
-          if (evDate < monthBounds.start || evDate > monthBounds.end) continue;
-        } else if (cutoffDate && evDate < cutoffDate) {
-          continue;
-        }
+        if (!isWithinPeriod(ev.createdAt)) continue;
 
         const nv = ev.newValues || {};
         runs.push({
@@ -279,7 +259,6 @@ export function ReportsDashboard({
     const failedRuns = runs.filter((r) => r.verdict === "FAILED").length;
     const passRate = runs.length > 0 ? Math.round((passedRuns / runs.length) * 100) : 100;
 
-    // Group runs by tester
     const testerMap = new Map<
       string,
       { id: string; name: string; total: number; passed: number; failed: number }
@@ -309,234 +288,72 @@ export function ReportsDashboard({
       passRate,
       runsByTester: Array.from(testerMap.values()).sort((a, b) => b.total - a.total),
     };
-  }, [tasks, selectedProject, selectedUser, monthBounds, cutoffDate]);
+  }, [tasks, selectedProject, selectedUser, isWithinPeriod]);
 
-  // Core Regular Task Metrics
-  const metrics = useMemo(() => {
-    const total = filteredTasks.length;
-
-    const completedTasksList = filteredTasks.filter((t) => {
-      if (t.status !== TaskStatus.DONE) return false;
-      if (monthBounds) {
-        if (!t.completedAt) return true;
-        const cDate = new Date(t.completedAt);
-        return cDate >= monthBounds.start && cDate <= monthBounds.end;
-      }
-      return true;
-    });
-    const completed = completedTasksList.length;
-
-    // Average cycle time in days for completed tasks
-    const cycleDaysArr = completedTasksList
-      .map((t) => {
-        if (!t.completedAt) return null;
-        const startStr = t.startDate || t.createdAt;
-        if (!startStr) return null;
-        const diffMs = new Date(t.completedAt).getTime() - new Date(startStr).getTime();
-        if (diffMs < 0) return 0;
-        return diffMs / (1000 * 60 * 60 * 24);
-      })
-      .filter((v): v is number => v !== null);
-
-    const avgCycleDays =
-      cycleDaysArr.length > 0
-        ? (cycleDaysArr.reduce((a, b) => a + b, 0) / cycleDaysArr.length).toFixed(1)
-        : null;
-
-    const inProgress = filteredTasks.filter(
-      (t) => t.status === TaskStatus.IN_PROGRESS || t.status === TaskStatus.PAUSED
-    ).length;
-    const activeOnly = filteredTasks.filter((t) => t.status === TaskStatus.IN_PROGRESS).length;
-    const paused = filteredTasks.filter((t) => t.status === TaskStatus.PAUSED).length;
-    const blocked = filteredTasks.filter((t) => t.status === TaskStatus.BLOCKED).length;
-    const todo = filteredTasks.filter(
-      (t) => t.status === TaskStatus.BACKLOG || t.status === TaskStatus.PLANNED
-    ).length;
-
-    const completedToday = filteredTasks.filter(
-      (t) => t.status === TaskStatus.DONE && t.completedAt && isTbilisiToday(t.completedAt)
-    ).length;
-
-    const todayStart = getTbilisiTodayDate();
-    const sevenDaysLater = new Date(todayStart);
-    sevenDaysLater.setDate(sevenDaysLater.getDate() + 7);
-    sevenDaysLater.setHours(23, 59, 59, 999);
-
-    const dueSoonTasks = filteredTasks.filter((t) => {
-      if (t.status === TaskStatus.DONE || t.status === TaskStatus.CANCELLED || !t.deadline) {
-        return false;
-      }
-      const d = new Date(t.deadline);
-      return d >= todayStart && d <= sevenDaysLater;
-    });
-
-    const overdueTasks = filteredTasks.filter((t) => isTaskOverdue(t.deadline, t.status));
-    const overdue = overdueTasks.length;
-
-    const completionRate = total > 0 ? Math.round((completed / total) * 100) : 0;
-
-    const completedTasksWithDeadline = filteredTasks.filter(
-      (t) => t.status === TaskStatus.DONE && Boolean(t.deadline)
-    );
-
-    const onTimeCompleted = completedTasksWithDeadline.filter((t) => {
-      if (!t.completedAt || !t.deadline) return true;
-      return new Date(t.completedAt) <= new Date(t.deadline);
-    }).length;
-
-    const lateCompleted = completedTasksWithDeadline.length - onTimeCompleted;
-    const totalEvaluatedDeadlines = completedTasksWithDeadline.length + overdue;
-
-    const onTimeRate =
-      totalEvaluatedDeadlines > 0
-        ? Math.round((onTimeCompleted / totalEvaluatedDeadlines) * 100)
-        : 100;
-
-    return {
-      total,
-      completed,
-      completedToday,
-      avgCycleDays,
-      inProgress,
-      activeOnly,
-      paused,
-      blocked,
-      todo,
-      dueSoon: dueSoonTasks.length,
-      dueSoonTasks,
-      overdue,
-      overdueTasks,
-      completedWithDeadline: completedTasksWithDeadline.length,
-      onTimeCompleted,
-      lateCompleted,
-      completionRate,
-      onTimeRate,
-    };
-  }, [filteredTasks, monthBounds]);
-
-  // Department Breakdown (Development vs Content)
-  const departmentStats = useMemo(() => {
-    const computeDept = (dept: Department, label: string) => {
-      const dTasks = filteredTasks.filter(
-        (t) => (t.department || Department.DEVELOPMENT) === dept
-      );
-      const total = dTasks.length;
-      const completed = dTasks.filter((t) => t.status === TaskStatus.DONE).length;
-      const inProgress = dTasks.filter((t) => t.status === TaskStatus.IN_PROGRESS).length;
-      const overdue = dTasks.filter((t) => isTaskOverdue(t.deadline, t.status)).length;
-      const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
-      return { dept, label, total, completed, inProgress, overdue, pct };
-    };
-    return [
-      computeDept(Department.DEVELOPMENT, "დეველოპმენტი"),
-      computeDept(Department.CONTENT, "კონტენტი"),
-    ];
-  }, [filteredTasks]);
-
-  // Project Breakdown
-  const projectStats = useMemo(() => {
-    return projects.map((p) => {
-      const pTasks = filteredTasks.filter((t) => t.projectId === p.id);
-      const total = pTasks.length;
-      const completed = pTasks.filter((t) => t.status === TaskStatus.DONE).length;
-      const inProgress = pTasks.filter((t) => t.status === TaskStatus.IN_PROGRESS).length;
-      const overdue = pTasks.filter((t) => isTaskOverdue(t.deadline, t.status)).length;
-      const progress = total > 0 ? Math.round((completed / total) * 100) : 0;
-      const qaCount = tasks.filter(
-        (t) =>
-          t.projectId === p.id &&
-          t.status !== TaskStatus.CANCELLED &&
-          (t.department === Department.QA || t.type === TaskType.QA)
-      ).length;
-
-      return {
-        id: p.id,
-        name: p.name,
-        color: p.color || "#ea580c",
-        total,
-        completed,
-        inProgress,
-        overdue,
-        progress,
-        qaCount,
-      };
-    });
-  }, [projects, filteredTasks, tasks]);
-
-  // Team Member Productivity (Tasks + Subtasks + On-time % + QA runs)
+  // Per-User Stats + Drill-down Lists (always computed across all users in selected project/period)
   const userStats = useMemo(() => {
-    const isWithinPeriod = (dateStr?: string | null) => {
-      if (!monthBounds && !cutoffDate) return true;
-      if (!dateStr) return true;
-      const d = new Date(dateStr);
-      if (isNaN(d.getTime())) return true;
-      if (monthBounds) return d >= monthBounds.start && d <= monthBounds.end;
-      if (cutoffDate) return d >= cutoffDate;
-      return true;
-    };
-
-    const projectRegularTasks = tasks.filter((t) => {
-      if (t.status === TaskStatus.CANCELLED) return false;
-      if (t.department === Department.QA || t.type === TaskType.QA) return false;
-      if (selectedProject !== "ALL" && t.projectId !== selectedProject) return false;
-      return true;
-    });
-
     return users
       .map((u) => {
-        const uTasks = filteredTasks.filter(
-          (t) =>
-            (t.assignments || []).some((a) => a.user?.id === u.id) ||
-            (t.stages || []).some((s) => {
-              const stageAssignees = (s as { assignments?: { user?: { id: string } }[] }).assignments || [];
-              return stageAssignees.some((a) => a.user?.id === u.id);
-            })
-        );
-        const total = uTasks.length;
-        const completed = uTasks.filter(
+        const uTasksAll = regularTasksInProject.filter((t) => taskHasUser(t, u.id));
+        const completedTasksList = uTasksAll.filter(
           (t) =>
             t.status === TaskStatus.DONE &&
             isWithinPeriod(t.completedAt || t.deadline || t.createdAt)
+        );
+        const activeTasksList = uTasksAll.filter((t) => t.status !== TaskStatus.DONE);
+        const inProgress = activeTasksList.filter(
+          (t) => t.status === TaskStatus.IN_PROGRESS
         ).length;
-        const inProgress = uTasks.filter((t) => t.status === TaskStatus.IN_PROGRESS).length;
-        const overdue = uTasks.filter((t) => isTaskOverdue(t.deadline, t.status)).length;
-        const progress = total > 0 ? Math.round((completed / total) * 100) : 0;
+        const overdue = activeTasksList.filter((t) =>
+          isTaskOverdue(t.deadline, t.status)
+        ).length;
 
-        // Count completed subtasks across ALL regular tasks in project (even if parent task isn't DONE or is assigned to others)
-        const seenSubtaskIds = new Set<string>();
-        let completedSubtasks = 0;
+        // Completed subtasks across ALL regular tasks in selected project
+        const seenSubIds = new Set<string>();
+        const completedSubtasksList: {
+          id: string;
+          title: string;
+          completedAt?: string | null;
+          taskId: string;
+          taskNumber: number;
+          taskTitle: string;
+          projectName?: string | null;
+          projectColor?: string | null;
+        }[] = [];
 
-        for (const t of projectRegularTasks) {
-          const allTaskSubtasks = [
+        for (const t of regularTasksInProject) {
+          const allTaskSubs = [
             ...(t.subtasks || []),
             ...(t.stages || []).flatMap((s) => s.subtasks || []),
-          ];
-          for (const st of allTaskSubtasks) {
-            if (!st?.id || seenSubtaskIds.has(st.id)) continue;
-            seenSubtaskIds.add(st.id);
+          ] as SubtaskExtended[];
+
+          for (const st of allTaskSubs) {
+            if (!st?.id || seenSubIds.has(st.id)) continue;
+            seenSubIds.add(st.id);
             if (st.status !== "DONE") continue;
 
-            const stExt = st as {
-              completedAt?: string | null;
-              completedById?: string | null;
-              completedBy?: { id: string } | null;
-              assignments?: { user?: { id: string } | null }[];
-            };
-
             const isCompletedByUser =
-              stExt.completedById === u.id ||
-              stExt.completedBy?.id === u.id ||
-              (stExt.assignments || []).some((a) => a.user?.id === u.id);
+              st.completedById === u.id ||
+              st.completedBy?.id === u.id ||
+              (st.assignments || []).some((a) => a.user?.id === u.id);
 
-            if (isCompletedByUser && isWithinPeriod(stExt.completedAt || t.completedAt || t.createdAt)) {
-              completedSubtasks++;
+            const doneDate = st.completedAt || t.completedAt || t.createdAt;
+            if (isCompletedByUser && isWithinPeriod(doneDate)) {
+              completedSubtasksList.push({
+                id: st.id,
+                title: st.title || "ქვე-დავალება",
+                completedAt: st.completedAt || t.completedAt || null,
+                taskId: t.id,
+                taskNumber: t.taskNumber,
+                taskTitle: t.title,
+                projectName: t.project?.name || null,
+                projectColor: t.project?.color || null,
+              });
             }
           }
         }
 
-        const withDeadline = uTasks.filter(
-          (t) => t.status === TaskStatus.DONE && Boolean(t.deadline)
-        );
+        const withDeadline = completedTasksList.filter((t) => Boolean(t.deadline));
         const onTime = withDeadline.filter(
           (t) => !t.completedAt || !t.deadline || new Date(t.completedAt) <= new Date(t.deadline)
         ).length;
@@ -549,56 +366,148 @@ export function ReportsDashboard({
           id: u.id,
           name: u.name,
           avatarUrl: u.avatarUrl,
-          total,
-          completed,
-          completedSubtasks,
+          completed: completedTasksList.length,
+          completedSubtasks: completedSubtasksList.length,
           inProgress,
+          activeTotal: activeTasksList.length,
           overdue,
-          progress,
           onTimePct,
           qaRunsCount: userQaRuns.length,
+          completedTasksList,
+          completedSubtasksList,
+          activeTasksList,
+          userQaRuns,
         };
       })
       .sort(
         (a, b) =>
           b.completed + b.completedSubtasks - (a.completed + a.completedSubtasks) ||
           b.completed - a.completed ||
-          b.total - a.total ||
+          b.inProgress - a.inProgress ||
           b.qaRunsCount - a.qaRunsCount
       );
-  }, [users, filteredTasks, tasks, selectedProject, qaAnalytics.runs, monthBounds, cutoffDate]);
+  }, [users, regularTasksInProject, isWithinPeriod, qaAnalytics.runs]);
 
-  // Type Breakdown
-  const typeStats = useMemo(() => {
-    const total = filteredTasks.length || 1;
-    const features = filteredTasks.filter((t) => t.type === TaskType.FEATURE).length;
-    const bugs = filteredTasks.filter((t) => t.type === TaskType.BUG).length;
-    const hotfixes = filteredTasks.filter((t) => t.type === TaskType.HOTFIX).length;
+  const selectedUserDetail = useMemo(
+    () => (selectedUser === "ALL" ? null : userStats.find((u) => u.id === selectedUser) || null),
+    [selectedUser, userStats]
+  );
+
+  // Clean 4 KPI metrics
+  const metrics = useMemo(() => {
+    const completedTasksList = filteredTasks.filter((t) => t.status === TaskStatus.DONE);
+    const completed = completedTasksList.length;
+
+    const completedSubtasks =
+      selectedUserDetail !== null
+        ? selectedUserDetail.completedSubtasks
+        : userStats.reduce((acc, u) => acc + u.completedSubtasks, 0);
+
+    const completedToday = completedTasksList.filter(
+      (t) => t.completedAt && isTbilisiToday(t.completedAt)
+    ).length;
+
+    const cycleDaysArr = completedTasksList
+      .map((t) => {
+        if (!t.completedAt) return null;
+        const startStr = t.startDate || t.createdAt;
+        if (!startStr) return null;
+        const diffMs = new Date(t.completedAt).getTime() - new Date(startStr).getTime();
+        return diffMs < 0 ? 0 : diffMs / (1000 * 60 * 60 * 24);
+      })
+      .filter((v): v is number => v !== null);
+
+    const avgCycleDays =
+      cycleDaysArr.length > 0
+        ? (cycleDaysArr.reduce((a, b) => a + b, 0) / cycleDaysArr.length).toFixed(1)
+        : null;
+
+    const activeOnly = filteredTasks.filter((t) => t.status === TaskStatus.IN_PROGRESS).length;
+    const todo = filteredTasks.filter(
+      (t) => t.status === TaskStatus.BACKLOG || t.status === TaskStatus.PLANNED
+    ).length;
+    const paused = filteredTasks.filter((t) => t.status === TaskStatus.PAUSED).length;
+    const blocked = filteredTasks.filter((t) => t.status === TaskStatus.BLOCKED).length;
+
+    const overdueTasksList = filteredTasks.filter((t) => isTaskOverdue(t.deadline, t.status));
+    const overdue = overdueTasksList.length;
+
+    const now = new Date();
+    const inSevenDays = new Date();
+    inSevenDays.setDate(now.getDate() + 7);
+    const dueSoonTasksList = filteredTasks.filter((t) => {
+      if (t.status === TaskStatus.DONE || t.status === TaskStatus.CANCELLED || !t.deadline) {
+        return false;
+      }
+      const d = new Date(t.deadline);
+      return !isTaskOverdue(t.deadline, t.status) && d >= now && d <= inSevenDays;
+    });
+
+    const completedWithDeadline = completedTasksList.filter((t) => Boolean(t.deadline));
+    const onTimeCompleted = completedWithDeadline.filter((t) => {
+      if (!t.completedAt || !t.deadline) return true;
+      return new Date(t.completedAt) <= new Date(t.deadline);
+    }).length;
+    const evalDenom = completedWithDeadline.length + overdue;
+    const onTimeRate = evalDenom > 0 ? Math.round((onTimeCompleted / evalDenom) * 100) : 100;
 
     return {
-      features: { count: features, pct: Math.round((features / total) * 100) },
-      bugs: { count: bugs, pct: Math.round((bugs / total) * 100) },
-      hotfixes: { count: hotfixes, pct: Math.round((hotfixes / total) * 100) },
+      completed,
+      completedSubtasks,
+      completedToday,
+      avgCycleDays,
+      activeOnly,
+      todo,
+      paused,
+      blocked,
+      overdue,
+      onTimeRate,
+      overdueTasksList,
+      dueSoonTasksList,
     };
-  }, [filteredTasks]);
+  }, [filteredTasks, selectedUserDetail, userStats]);
 
-  // Priority Breakdown
-  const priorityStats = useMemo(() => {
-    const total = filteredTasks.length || 1;
-    const critical = filteredTasks.filter((t) => t.priority === Priority.CRITICAL).length;
-    const high = filteredTasks.filter((t) => t.priority === Priority.HIGH).length;
-    const medium = filteredTasks.filter((t) => t.priority === Priority.MEDIUM).length;
-    const low = filteredTasks.filter((t) => t.priority === Priority.LOW).length;
+  // Project Breakdown
+  const projectStats = useMemo(() => {
+    return projects
+      .map((p) => {
+        const pTasks = filteredTasks.filter((t) => t.projectId === p.id);
+        const total = pTasks.length;
+        const completed = pTasks.filter((t) => t.status === TaskStatus.DONE).length;
+        const inProgress = pTasks.filter((t) => t.status === TaskStatus.IN_PROGRESS).length;
+        const overdue = pTasks.filter((t) => isTaskOverdue(t.deadline, t.status)).length;
+        const progress = total > 0 ? Math.round((completed / total) * 100) : 0;
+        const qaCount = tasks.filter(
+          (t) =>
+            t.projectId === p.id &&
+            t.status !== TaskStatus.CANCELLED &&
+            (t.department === Department.QA || t.type === TaskType.QA)
+        ).length;
 
-    return {
-      critical: { count: critical, pct: Math.round((critical / total) * 100) },
-      high: { count: high, pct: Math.round((high / total) * 100) },
-      medium: { count: medium, pct: Math.round((medium / total) * 100) },
-      low: { count: low, pct: Math.round((low / total) * 100) },
-    };
-  }, [filteredTasks]);
+        return {
+          id: p.id,
+          name: p.name,
+          color: p.color || "#ea580c",
+          total,
+          completed,
+          inProgress,
+          overdue,
+          progress,
+          qaCount,
+        };
+      })
+      .sort((a, b) => b.total + b.qaCount - (a.total + a.qaCount));
+  }, [projects, filteredTasks, tasks]);
 
-  // Export CSV (UTF-8 BOM for clean Georgian characters in Excel)
+  const visibleProjectStats = useMemo(
+    () =>
+      showEmptyProjects
+        ? projectStats
+        : projectStats.filter((p) => p.total > 0 || p.qaCount > 0),
+    [projectStats, showEmptyProjects]
+  );
+
+  // CSV Export
   const handleExportCsv = () => {
     const escapeCell = (val: string | number | null | undefined) => {
       const str = String(val ?? "").replace(/"/g, '""');
@@ -609,13 +518,11 @@ export function ReportsDashboard({
       "ID",
       "სათაური",
       "პროექტი",
-      "გუნდი",
-      "ტიპი",
-      "პრიორიტეტი",
       "სტატუსი",
       "პასუხისმგებელი",
       "დედლაინი",
-      "შესრულების %",
+      "დასრულდა",
+      "პროგრესი",
       "ვადაგადაცილებული",
     ];
 
@@ -623,19 +530,16 @@ export function ReportsDashboard({
       `#${t.taskNumber}`,
       t.title,
       t.project?.name || "",
-      t.department || "DEVELOPMENT",
-      t.type,
-      t.priority,
-      t.status,
+      TASK_STATUS_LABELS[t.status]?.label || t.status,
       (t.assignments || []).map((a) => a.user?.name).filter(Boolean).join(", "),
       t.deadline ? formatGeorgianDate(t.deadline) : "უდედლაინო",
+      t.completedAt ? formatGeorgianDate(t.completedAt) : "",
       `${t.progress}%`,
       isTaskOverdue(t.deadline, t.status) ? "დიახ" : "არა",
     ]);
 
     const csvContent =
-      "\uFEFF" +
-      [headers, ...rows].map((row) => row.map(escapeCell).join(",")).join("\n");
+      "\uFEFF" + [headers, ...rows].map((row) => row.map(escapeCell).join(",")).join("\n");
 
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
@@ -649,66 +553,61 @@ export function ReportsDashboard({
   };
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-[#F8F7F4] overflow-y-auto p-4 sm:p-8 space-y-6">
-      {/* Header Row */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-stone-200">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-5 max-w-7xl mx-auto animate-in fade-in duration-200">
+      {/* 1. Header & Unified Filters */}
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 bg-white p-4 sm:p-5 rounded-2xl border border-stone-200/90 shadow-2xs">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl sm:text-2xl font-black text-stone-900 tracking-tight">
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-lg sm:text-xl font-black text-stone-900 tracking-tight">
               რეპორტები და ანალიტიკა
             </h1>
-            <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-orange-100 text-orange-800 border border-orange-200">
+            <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-orange-100 text-orange-800 border border-orange-200">
               ანგარიშები
             </span>
           </div>
           <p className="text-xs text-stone-500 mt-1">
-            გუნდის პროდუქტიულობის, ვადების დაცვის, პროექტების პროგრესისა და QA ტესტირების დეტალური ანალიზი
+            შესრულებული ტასკები, ქვე-დავალებები, თანამშრომლის დეტალური ჩაშლა და ვადების კონტროლი
           </p>
         </div>
 
-        {/* Filters + Export */}
         <div className="flex items-center gap-2 flex-wrap">
-          {/* Timeframe Pills */}
-          <div className="flex items-center bg-white border border-stone-200 rounded-xl p-1 shadow-2xs">
+          <div className="flex items-center bg-stone-100 rounded-xl p-1">
             {(
               [
                 { id: "7D", label: "7 დღე" },
                 { id: "30D", label: "30 დღე" },
                 { id: "90D", label: "კვარტალი" },
-                { id: "ALL", label: "ყველა" },
+                { id: "ALL", label: "სულ" },
               ] as const
-            ).map((t) => (
-              <button
-                key={t.id}
-                onClick={() => {
-                  setTimeframe(t.id);
-                  if (t.id !== "ALL") {
+            ).map((t) => {
+              const active =
+                t.id === "ALL"
+                  ? timeframe === "ALL" && selectedMonth === "ALL"
+                  : timeframe === t.id && selectedMonth === "ALL";
+              return (
+                <button
+                  key={t.id}
+                  onClick={() => {
+                    setTimeframe(t.id);
                     setSelectedMonth("ALL");
-                  }
-                }}
-                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  timeframe === t.id && selectedMonth === "ALL"
-                    ? "bg-stone-900 text-white shadow-2xs"
-                    : timeframe === t.id && t.id === "ALL"
-                    ? "bg-stone-900 text-white shadow-2xs"
-                    : "text-stone-600 hover:text-stone-900"
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
+                  }}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    active ? "bg-stone-900 text-white shadow-2xs" : "text-stone-600 hover:text-stone-900"
+                  }`}
+                >
+                  {t.label}
+                </button>
+              );
+            })}
           </div>
 
-          {/* Month Selector */}
           <select
             value={selectedMonth}
             onChange={(e) => {
               setSelectedMonth(e.target.value);
-              if (e.target.value !== "ALL") {
-                setTimeframe("ALL");
-              }
+              if (e.target.value !== "ALL") setTimeframe("ALL");
             }}
-            className="px-3 py-1.5 bg-white border border-stone-200 rounded-xl text-xs font-bold text-stone-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20 cursor-pointer shadow-2xs"
+            className="px-3 py-1.5 bg-white border border-stone-200 rounded-xl text-xs font-bold text-stone-700 focus:outline-none cursor-pointer shadow-2xs"
           >
             <option value="ALL">ყველა თვე</option>
             {availableMonths.map((m) => (
@@ -718,11 +617,10 @@ export function ReportsDashboard({
             ))}
           </select>
 
-          {/* Project Dropdown */}
           <select
             value={selectedProject}
             onChange={(e) => setSelectedProject(e.target.value)}
-            className="px-3 py-1.5 bg-white border border-stone-200 rounded-xl text-xs font-semibold text-stone-700 focus:outline-none cursor-pointer shadow-2xs"
+            className="px-3 py-1.5 bg-white border border-stone-200 rounded-xl text-xs font-semibold text-stone-700 focus:outline-none cursor-pointer shadow-2xs max-w-[200px]"
           >
             <option value="ALL">ყველა პროექტი</option>
             {projects.map((p) => (
@@ -732,7 +630,6 @@ export function ReportsDashboard({
             ))}
           </select>
 
-          {/* User Dropdown */}
           <select
             value={selectedUser}
             onChange={(e) => setSelectedUser(e.target.value)}
@@ -749,79 +646,123 @@ export function ReportsDashboard({
           <button
             type="button"
             onClick={handleExportCsv}
-            className="px-3 py-1.5 bg-white hover:bg-stone-50 border border-stone-200 text-stone-800 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-2xs transition-colors"
-            title="ექსპორტი CSV ფორმატში (Excel)"
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-stone-200 hover:bg-stone-50 text-stone-800 rounded-xl text-xs font-bold shadow-2xs cursor-pointer transition-colors"
+            title="Excel (CSV) ექსპორტი"
           >
-            <Download size={13} className="text-orange-600" />
-            <span>CSV ექსპორტი</span>
+            <Download size={14} className="text-stone-500" />
+            <span>CSV</span>
           </button>
         </div>
       </div>
 
-      {/* Report Section Tabs */}
-      <div className="flex items-center gap-2 flex-wrap">
+      {/* 2. Clean 3-Tab Navigation */}
+      <div className="flex items-center gap-1.5 bg-white p-1 rounded-xl border border-stone-200/90 shadow-2xs w-fit">
         <button
           type="button"
           onClick={() => setActiveTab("overview")}
-          className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition-all cursor-pointer ${
+          className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
             activeTab === "overview"
-              ? "bg-stone-900 text-white border-stone-900 shadow-xs"
-              : "bg-white text-stone-600 border-stone-200 hover:bg-stone-50"
+              ? "bg-stone-900 text-white shadow-2xs"
+              : "text-stone-600 hover:text-stone-900 hover:bg-stone-50"
           }`}
         >
           <BarChart3 size={14} />
-          <span>მიმოხილვა და KPI</span>
+          <span>მთავარი შეჯამება</span>
         </button>
 
         <button
           type="button"
-          onClick={() => setActiveTab("team_projects")}
-          className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition-all cursor-pointer ${
-            activeTab === "team_projects"
-              ? "bg-stone-900 text-white border-stone-900 shadow-xs"
-              : "bg-white text-stone-600 border-stone-200 hover:bg-stone-50"
+          onClick={() => setActiveTab("projects")}
+          className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+            activeTab === "projects"
+              ? "bg-stone-900 text-white shadow-2xs"
+              : "text-stone-600 hover:text-stone-900 hover:bg-stone-50"
           }`}
         >
-          <Users size={14} />
-          <span>გუნდი და პროექტები</span>
+          <Folder size={14} />
+          <span>პროექტები</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab("qa")}
-          className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition-all cursor-pointer ${
+          className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
             activeTab === "qa"
-              ? "bg-emerald-700 text-white border-emerald-700 shadow-xs"
-              : "bg-white text-stone-600 border-stone-200 hover:bg-stone-50"
+              ? "bg-emerald-600 text-white shadow-2xs"
+              : "text-stone-600 hover:text-stone-900 hover:bg-stone-50"
           }`}
         >
-          <CheckSquare size={14} />
-          <span>ხარისხის კონტროლი (QA) • {qaAnalytics.totalRuns}</span>
+          <History size={14} />
+          <span>QA ტესტირება ({qaAnalytics.totalRuns})</span>
         </button>
       </div>
 
+      {/* ========================================================= */}
+      {/* TAB 1: OVERVIEW                                           */}
+      {/* ========================================================= */}
       {activeTab === "overview" && (
-        <>
-          {/* KPI Cards Grid (5 cards including Cycle Time) */}
-          <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+        <div className="space-y-5">
+          {/* 4 Clean KPI Cards (Zero duplication) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="p-4 bg-white rounded-2xl border border-stone-200/90 shadow-2xs">
-              <div className="flex items-center justify-between text-stone-500 text-xs font-semibold mb-2">
-                <span>შესრულების დონე</span>
+              <div className="flex items-center justify-between text-stone-500 text-xs font-semibold mb-1.5">
+                <span>შესრულებული</span>
                 <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
                   <CheckCircle2 size={16} />
                 </div>
               </div>
-              <div className="text-2xl sm:text-3xl font-black text-stone-900">
-                {metrics.completionRate}%
+              <div className="flex items-baseline gap-2">
+                <span className="text-2xl font-black text-stone-900">{metrics.completed}</span>
+                <span className="text-xs font-bold text-stone-500">ტასკი</span>
+                <span className="text-stone-300">+</span>
+                <span className="text-lg font-black text-blue-700">{metrics.completedSubtasks}</span>
+                <span className="text-xs font-bold text-blue-600">ქვე-დავ.</span>
               </div>
               <div className="text-[11px] text-stone-500 mt-1">
-                <span className="font-bold text-emerald-600">{metrics.completed}</span> დასრულდა /{" "}
-                {metrics.total} სულ
+                დღეს დასრულდა: <strong className="text-emerald-700">{metrics.completedToday}</strong>
               </div>
             </div>
 
             <div className="p-4 bg-white rounded-2xl border border-stone-200/90 shadow-2xs">
-              <div className="flex items-center justify-between text-stone-500 text-xs font-semibold mb-2">
+              <div className="flex items-center justify-between text-stone-500 text-xs font-semibold mb-1.5">
+                <span>მიმდინარე სამუშაო</span>
+                <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                  <Clock size={16} />
+                </div>
+              </div>
+              <div className="flex items-baseline gap-2">
+                <span className="text-2xl font-black text-stone-900">{metrics.activeOnly}</span>
+                <span className="text-xs font-bold text-stone-500">პროცესში</span>
+              </div>
+              <div className="text-[11px] text-stone-500 mt-1">
+                რიგში (TBD / To Do): <strong>{metrics.todo}</strong>
+              </div>
+            </div>
+
+            <div className="p-4 bg-white rounded-2xl border border-stone-200/90 shadow-2xs">
+              <div className="flex items-center justify-between text-stone-500 text-xs font-semibold mb-1.5">
+                <span>რისკი / შეფერხება</span>
+                <div className="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
+                  <AlertCircle size={16} />
+                </div>
+              </div>
+              <div className="flex items-baseline gap-2">
+                <span
+                  className={`text-2xl font-black ${
+                    metrics.overdue > 0 ? "text-rose-600" : "text-stone-900"
+                  }`}
+                >
+                  {metrics.overdue}
+                </span>
+                <span className="text-xs font-bold text-stone-500">გადაცილებული</span>
+              </div>
+              <div className="text-[11px] text-stone-500 mt-1">
+                შეჩერებული / დაბლოკილი: <strong>{metrics.paused + metrics.blocked}</strong>
+              </div>
+            </div>
+
+            <div className="p-4 bg-white rounded-2xl border border-stone-200/90 shadow-2xs">
+              <div className="flex items-center justify-between text-stone-500 text-xs font-semibold mb-1.5">
                 <span>ვადების დაცვა</span>
                 <div
                   className={`w-8 h-8 rounded-xl flex items-center justify-center ${
@@ -835,310 +776,52 @@ export function ReportsDashboard({
                   <ShieldCheck size={16} />
                 </div>
               </div>
-              <div
-                className={`text-2xl sm:text-3xl font-black ${
-                  metrics.onTimeRate >= 80
-                    ? "text-stone-900"
-                    : metrics.onTimeRate >= 50
-                    ? "text-amber-600"
-                    : "text-rose-600"
-                }`}
-              >
-                {metrics.onTimeRate}%
-              </div>
-              <div className="text-[11px] mt-1">
-                {metrics.overdue > 0 ? (
-                  <span className="text-rose-600 font-semibold">
-                    {metrics.overdue} გადაცილებული
-                  </span>
-                ) : metrics.lateCompleted > 0 ? (
-                  <span className="text-amber-600 font-semibold">
-                    {metrics.lateCompleted} დაგვიანებით
-                  </span>
-                ) : (
-                  <span className="text-emerald-600 font-semibold">გრაფიკშია</span>
-                )}
-              </div>
-            </div>
-
-            <div className="p-4 bg-white rounded-2xl border border-stone-200/90 shadow-2xs">
-              <div className="flex items-center justify-between text-stone-500 text-xs font-semibold mb-2">
-                <span>აქტიური სამუშაო</span>
-                <div className="w-8 h-8 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center">
-                  <Clock size={16} />
-                </div>
-              </div>
-              <div className="text-2xl sm:text-3xl font-black text-stone-900">
-                {metrics.inProgress}
-              </div>
+              <div className="text-2xl font-black text-stone-900">{metrics.onTimeRate}%</div>
               <div className="text-[11px] text-stone-500 mt-1">
-                {metrics.todo} შესასრულებელი
-              </div>
-            </div>
-
-            <div className="p-4 bg-white rounded-2xl border border-stone-200/90 shadow-2xs">
-              <div className="flex items-center justify-between text-stone-500 text-xs font-semibold mb-2">
-                <span>საშუალო ციკლი</span>
-                <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-                  <Timer size={16} />
-                </div>
-              </div>
-              <div className="text-2xl sm:text-3xl font-black text-stone-900">
-                {metrics.avgCycleDays !== null ? `${metrics.avgCycleDays} დღე` : "—"}
-              </div>
-              <div className="text-[11px] text-stone-500 mt-1">
-                საშუალო დრო დახურვამდე
-              </div>
-            </div>
-
-            <div className="p-4 bg-white rounded-2xl border border-stone-200/90 shadow-2xs">
-              <div className="flex items-center justify-between text-stone-500 text-xs font-semibold mb-2">
-                <span>შეფერხებული ვადები</span>
-                <div className="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
-                  <AlertCircle size={16} />
-                </div>
-              </div>
-              <div className="text-2xl sm:text-3xl font-black text-rose-600">
-                {metrics.overdue}
-              </div>
-              <div className="text-[11px] mt-1">
-                {metrics.blocked > 0 ? (
-                  <span className="text-amber-600 font-semibold">
-                    {metrics.blocked} დაბლოკილი
-                  </span>
-                ) : metrics.overdue > 0 ? (
-                  <span className="text-rose-600 font-semibold">საჭიროებს ყურადღებას</span>
-                ) : (
-                  <span className="text-emerald-600 font-semibold">გადაცილება არ არის</span>
-                )}
+                საშუალო ციკლი:{" "}
+                <strong>
+                  {metrics.avgCycleDays !== null ? `${metrics.avgCycleDays} დღე` : "—"}
+                </strong>
               </div>
             </div>
           </div>
 
-          {/* Operational Status Strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-            <div className="p-3 bg-white rounded-xl border border-stone-200/90 shadow-2xs flex items-center justify-between gap-2">
+          {/* Team Leaderboard (Clickable for Drill-Down) */}
+          <div className="p-5 bg-white rounded-2xl border border-stone-200/90 shadow-2xs space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-stone-500">
-                  აქტიური
-                </div>
-                <div className="text-lg font-black text-stone-900 mt-0.5">{metrics.activeOnly}</div>
+                <h3 className="text-sm font-black text-stone-900 tracking-tight flex items-center gap-2">
+                  <Users size={16} className="text-emerald-600" />
+                  <span>ვინ რამდენი ტასკი და ქვე-დავალება შეასრულა</span>
+                </h3>
+                <p className="text-[11px] text-stone-500 mt-0.5">
+                  დააკლიკეთ თანამშრომელზე, რომ ნახოთ კონკრეტულად რა დავალებები შეასრულა
+                </p>
               </div>
-              <CheckCircle2 size={15} className="text-blue-500 shrink-0" />
-            </div>
-
-            <div className="p-3 bg-white rounded-xl border border-stone-200/90 shadow-2xs flex items-center justify-between gap-2">
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-800">
-                  დღეს დასრულდა
-                </div>
-                <div className="text-lg font-black text-emerald-700 mt-0.5">
-                  {metrics.completedToday}
-                </div>
-              </div>
-              <CheckCircle2 size={15} className="text-emerald-600 shrink-0" />
-            </div>
-
-            <div
-              className={`p-3 rounded-xl border shadow-2xs flex items-center justify-between gap-2 ${
-                metrics.overdue > 0
-                  ? "bg-rose-50/30 border-rose-200"
-                  : "bg-white border-stone-200/90"
-              }`}
-            >
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-rose-800">
-                  გადაცილებული
-                </div>
-                <div
-                  className={`text-lg font-black mt-0.5 ${
-                    metrics.overdue > 0 ? "text-rose-600" : "text-stone-900"
-                  }`}
+              {selectedUserDetail && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedUser("ALL")}
+                  className="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold flex items-center gap-1 cursor-pointer"
                 >
-                  {metrics.overdue}
-                </div>
-              </div>
-              <AlertCircle size={15} className="text-rose-600 shrink-0" />
+                  <X size={13} />
+                  <span>ყველას ჩვენება</span>
+                </button>
+              )}
             </div>
 
-            <div className="p-3 bg-white rounded-xl border border-stone-200/90 shadow-2xs flex items-center justify-between gap-2">
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-blue-800">
-                  უახლოესი ვადა (7 დღე)
-                </div>
-                <div className="text-lg font-black text-blue-900 mt-0.5">{metrics.dueSoon}</div>
-              </div>
-              <Clock size={15} className="text-blue-600 shrink-0" />
-            </div>
-
-            <div className="p-3 bg-white rounded-xl border border-stone-200/90 shadow-2xs flex items-center justify-between gap-2">
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-amber-800">
-                  შეჩერებული
-                </div>
-                <div className="text-lg font-black text-amber-700 mt-0.5">{metrics.paused}</div>
-              </div>
-              <Pause size={15} className="text-amber-600 shrink-0" />
-            </div>
-
-            <div className="p-3 bg-white rounded-xl border border-stone-200/90 shadow-2xs flex items-center justify-between gap-2">
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-rose-900">
-                  დაბლოკილი
-                </div>
-                <div className="text-lg font-black text-rose-700 mt-0.5">{metrics.blocked}</div>
-              </div>
-              <Ban size={15} className="text-rose-600 shrink-0" />
-            </div>
-          </div>
-
-          {/* Department Comparison (Development vs Content) */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {departmentStats.map((d) => (
-              <div
-                key={d.dept}
-                className="p-4 bg-white rounded-2xl border border-stone-200/90 shadow-2xs space-y-2.5"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 font-black text-stone-900 text-sm">
-                    {d.dept === Department.DEVELOPMENT ? (
-                      <Code2 size={16} className="text-blue-600" />
-                    ) : (
-                      <PenTool size={16} className="text-purple-600" />
-                    )}
-                    <span>{d.label}</span>
-                  </div>
-                  <span className="text-sm font-black text-stone-900">{d.pct}%</span>
-                </div>
-                <div className="w-full h-2 bg-stone-100 rounded-full overflow-hidden">
-                  <div
-                    className={`h-full rounded-full ${
-                      d.dept === Department.DEVELOPMENT ? "bg-blue-600" : "bg-purple-600"
-                    }`}
-                    style={{ width: `${d.pct}%` }}
-                  />
-                </div>
-                <div className="flex items-center justify-between text-[11px] text-stone-500 font-medium">
-                  <span>სულ: {d.total}</span>
-                  <div className="flex items-center gap-3">
-                    <span className="text-blue-700 font-bold">{d.inProgress} მიმდინარე</span>
-                    <span className="text-emerald-700 font-bold">{d.completed} დასრულებული</span>
-                    {d.overdue > 0 && (
-                      <span className="text-rose-600 font-bold">{d.overdue} გადაცილებული</span>
-                    )}
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* Types & Priorities Distribution */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="p-5 bg-white rounded-2xl border border-stone-200/90 shadow-2xs">
-              <h3 className="text-sm font-black text-stone-900 tracking-tight mb-3">
-                ტასკების ტიპების განაწილება
-              </h3>
-              <div className="space-y-3">
-                <div>
-                  <div className="flex items-center justify-between text-xs font-bold text-stone-700 mb-1">
-                    <span>Features (ფუნქციები)</span>
-                    <span>
-                      {typeStats.features.count} ({typeStats.features.pct}%)
-                    </span>
-                  </div>
-                  <div className="w-full h-2 bg-stone-100 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-indigo-500 rounded-full"
-                      style={{ width: `${typeStats.features.pct}%` }}
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between text-xs font-bold text-stone-700 mb-1">
-                    <span>Bugs (ხარვეზები)</span>
-                    <span>
-                      {typeStats.bugs.count} ({typeStats.bugs.pct}%)
-                    </span>
-                  </div>
-                  <div className="w-full h-2 bg-stone-100 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-amber-500 rounded-full"
-                      style={{ width: `${typeStats.bugs.pct}%` }}
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between text-xs font-bold text-stone-700 mb-1">
-                    <span>Hotfixes (კრიტიკული შესწორებები)</span>
-                    <span>
-                      {typeStats.hotfixes.count} ({typeStats.hotfixes.pct}%)
-                    </span>
-                  </div>
-                  <div className="w-full h-2 bg-stone-100 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-rose-500 rounded-full"
-                      style={{ width: `${typeStats.hotfixes.pct}%` }}
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="p-5 bg-white rounded-2xl border border-stone-200/90 shadow-2xs">
-              <h3 className="text-sm font-black text-stone-900 tracking-tight mb-3">
-                პრიორიტეტების განაწილება
-              </h3>
-              <div className="space-y-2.5">
-                {[
-                  { label: "კრიტიკული (Critical)", ...priorityStats.critical, color: "bg-rose-500" },
-                  { label: "მაღალი (High)", ...priorityStats.high, color: "bg-amber-500" },
-                  { label: "საშუალო (Medium)", ...priorityStats.medium, color: "bg-blue-500" },
-                  { label: "დაბალი (Low)", ...priorityStats.low, color: "bg-stone-400" },
-                ].map((p, idx) => (
-                  <div key={idx} className="flex items-center justify-between text-xs">
-                    <div className="flex items-center gap-2">
-                      <span className={`w-2 h-2 rounded-full ${p.color}`} />
-                      <span className="font-semibold text-stone-700">{p.label}</span>
-                    </div>
-                    <div className="font-mono font-bold text-stone-900">
-                      {p.count} <span className="text-stone-400 font-normal">({p.pct}%)</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Team Completed Tasks Breakdown (Overview Tab) */}
-          <div className="p-5 bg-white rounded-2xl border border-stone-200/90 shadow-2xs">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-black text-stone-900 tracking-tight flex items-center gap-2">
-                <Users size={16} className="text-emerald-600" />
-                <span>ვინ რამდენი ტასკი შეასრულა</span>
-              </h3>
-              <span className="text-xs text-stone-400 font-semibold">
-                {userStats.length} წევრი
-              </span>
-            </div>
-
-            {userStats.length === 0 ? (
-              <div className="py-6 text-center text-xs text-stone-400">
-                თანამშრომლები არ არიან
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {userStats.map((u) => (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {userStats.map((u) => {
+                const isSelected = selectedUser === u.id;
+                return (
                   <div
                     key={u.id}
-                    onClick={() => setSelectedUser(selectedUser === u.id ? "ALL" : u.id)}
-                    className={`p-3 rounded-xl border flex items-center justify-between gap-3 cursor-pointer transition-colors ${
-                      selectedUser === u.id
-                        ? "bg-orange-50/70 border-orange-300"
+                    onClick={() => setSelectedUser(isSelected ? "ALL" : u.id)}
+                    className={`p-3 rounded-xl border flex items-center justify-between gap-3 cursor-pointer transition-all ${
+                      isSelected
+                        ? "bg-orange-50/70 border-orange-400 ring-1 ring-orange-200"
                         : "bg-stone-50/70 border-stone-200/70 hover:bg-stone-100/70"
                     }`}
-                    title="დააკლიკეთ ამ თანამშრომელზე ფილტრაციისთვის"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <div className="w-8 h-8 rounded-full bg-stone-200 border border-white flex items-center justify-center text-xs font-extrabold text-stone-700 shrink-0 shadow-2xs">
@@ -1147,17 +830,21 @@ export function ReportsDashboard({
                       <div className="min-w-0">
                         <div className="text-xs font-bold text-stone-900 truncate">{u.name}</div>
                         <div className="text-[10px] text-stone-500 flex items-center gap-1.5 flex-wrap">
-                          <span>სულ {u.total}</span>
-                          {u.inProgress > 0 && (
+                          <span>{u.inProgress} მიმდინარე</span>
+                          {u.overdue > 0 && (
                             <>
                               <span>•</span>
-                              <span className="text-blue-600 font-semibold">{u.inProgress} მიმდინარე</span>
+                              <span className="text-rose-600 font-bold">
+                                {u.overdue} გადაცილ.
+                              </span>
                             </>
                           )}
                           {u.qaRunsCount > 0 && (
                             <>
                               <span>•</span>
-                              <span className="text-emerald-700 font-semibold">{u.qaRunsCount} QA</span>
+                              <span className="text-emerald-700 font-semibold">
+                                {u.qaRunsCount} QA
+                              </span>
                             </>
                           )}
                         </div>
@@ -1166,7 +853,7 @@ export function ReportsDashboard({
 
                     <div className="flex items-center gap-1.5 shrink-0">
                       <div
-                        className={`px-2 py-1 rounded-lg text-[11px] font-black border text-center ${
+                        className={`px-2 py-1 rounded-lg text-[11px] font-black border ${
                           u.completed > 0
                             ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                             : "bg-white text-stone-500 border-stone-200"
@@ -1176,47 +863,279 @@ export function ReportsDashboard({
                         {u.completed} <span className="font-semibold text-[9px]">ტასკი</span>
                       </div>
                       <div
-                        className={`px-2 py-1 rounded-lg text-[11px] font-black border text-center ${
+                        className={`px-2 py-1 rounded-lg text-[11px] font-black border ${
                           u.completedSubtasks > 0
                             ? "bg-blue-50 text-blue-700 border-blue-200"
                             : "bg-white text-stone-400 border-stone-200"
                         }`}
-                        title="შესრულებული ქვე-დავალებები (ჩეკლისტი)"
+                        title="შესრულებული ქვე-დავალებები"
                       >
-                        {u.completedSubtasks} <span className="font-semibold text-[9px]">ქვე-დავ.</span>
+                        {u.completedSubtasks}{" "}
+                        <span className="font-semibold text-[9px]">ქვე-დავ.</span>
                       </div>
                     </div>
                   </div>
-                ))}
+                );
+              })}
+            </div>
+
+            {/* Selected Employee Drill-Down Detail Panel */}
+            {selectedUserDetail && (
+              <div className="mt-4 pt-4 border-t border-stone-200 space-y-4 animate-in fade-in duration-150">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-black text-stone-900">
+                      {selectedUserDetail.name} — დეტალური ჩაშლა
+                    </span>
+                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-stone-100 text-stone-700">
+                      ვადების დაცვა: {selectedUserDetail.onTimePct}%
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  {/* 1. Completed Main Tasks */}
+                  <div className="p-3.5 rounded-xl bg-emerald-50/30 border border-emerald-200/70 space-y-2">
+                    <div className="text-xs font-black text-emerald-900 flex items-center justify-between">
+                      <span className="flex items-center gap-1.5">
+                        <CheckCircle2 size={14} className="text-emerald-600" />
+                        <span>შესრულებული ტასკები</span>
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px]">
+                        {selectedUserDetail.completedTasksList.length}
+                      </span>
+                    </div>
+
+                    {selectedUserDetail.completedTasksList.length === 0 ? (
+                      <div className="py-4 text-center text-[11px] text-stone-400">
+                        ამ პერიოდში დასრულებული ტასკები არ არის
+                      </div>
+                    ) : (
+                      <div className="space-y-1.5 max-h-60 overflow-y-auto">
+                        {selectedUserDetail.completedTasksList.map((t) => {
+                          const isLate =
+                            t.deadline &&
+                            t.completedAt &&
+                            new Date(t.completedAt) > new Date(t.deadline);
+                          return (
+                            <div
+                              key={t.id}
+                              onClick={() => onSelectTask && onSelectTask(t.id)}
+                              className="p-2 bg-white hover:bg-emerald-50/40 rounded-lg border border-stone-200/80 flex items-center justify-between gap-2 text-xs cursor-pointer"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="font-mono text-[10px] font-bold text-stone-400 shrink-0">
+                                  #{t.taskNumber}
+                                </span>
+                                {t.project && (
+                                  <Folder
+                                    size={11}
+                                    fill="currentColor"
+                                    style={{ color: t.project.color || "#EA580C" }}
+                                    className="shrink-0"
+                                  />
+                                )}
+                                <span className="font-semibold text-stone-900 truncate">
+                                  {t.title}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {t.completedAt && (
+                                  <span className="text-[10px] text-stone-500">
+                                    {formatGeorgianDate(t.completedAt)}
+                                  </span>
+                                )}
+                                <span
+                                  className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${
+                                    isLate
+                                      ? "bg-amber-100 text-amber-800"
+                                      : "bg-emerald-100 text-emerald-800"
+                                  }`}
+                                >
+                                  {isLate ? "დაგვიანებით" : "დროულად"}
+                                </span>
+                                <ChevronRight size={12} className="text-stone-400" />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 2. Completed Subtasks */}
+                  <div className="p-3.5 rounded-xl bg-blue-50/30 border border-blue-200/70 space-y-2">
+                    <div className="text-xs font-black text-blue-900 flex items-center justify-between">
+                      <span className="flex items-center gap-1.5">
+                        <ListChecks size={14} className="text-blue-600" />
+                        <span>შესრულებული ქვე-დავალებები</span>
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[10px]">
+                        {selectedUserDetail.completedSubtasksList.length}
+                      </span>
+                    </div>
+
+                    {selectedUserDetail.completedSubtasksList.length === 0 ? (
+                      <div className="py-4 text-center text-[11px] text-stone-400">
+                        ამ პერიოდში დასრულებული ქვე-დავალებები არ არის
+                      </div>
+                    ) : (
+                      <div className="space-y-1.5 max-h-60 overflow-y-auto">
+                        {selectedUserDetail.completedSubtasksList.map((st) => (
+                          <div
+                            key={st.id}
+                            onClick={() => onSelectTask && onSelectTask(st.taskId)}
+                            className="p-2 bg-white hover:bg-blue-50/40 rounded-lg border border-stone-200/80 flex items-center justify-between gap-2 text-xs cursor-pointer"
+                          >
+                            <div className="min-w-0">
+                              <div className="font-semibold text-stone-900 truncate">
+                                {st.title}
+                              </div>
+                              <div className="text-[10px] text-stone-500 flex items-center gap-1.5 truncate">
+                                <span className="font-mono font-bold">#{st.taskNumber}</span>
+                                <span className="truncate">{st.taskTitle}</span>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0 text-[10px] text-stone-500">
+                              {st.completedAt && <span>{formatGeorgianDate(st.completedAt)}</span>}
+                              <ChevronRight size={12} className="text-stone-400" />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 3. Active / In-Progress Tasks */}
+                  <div className="p-3.5 rounded-xl bg-stone-50 border border-stone-200/80 space-y-2">
+                    <div className="text-xs font-black text-stone-900 flex items-center justify-between">
+                      <span className="flex items-center gap-1.5">
+                        <Clock size={14} className="text-orange-600" />
+                        <span>მიმდინარე / დაგეგმილი ტასკები</span>
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-stone-200 text-stone-800 text-[10px]">
+                        {selectedUserDetail.activeTasksList.length}
+                      </span>
+                    </div>
+
+                    {selectedUserDetail.activeTasksList.length === 0 ? (
+                      <div className="py-4 text-center text-[11px] text-stone-400">
+                        აქტიური ტასკები არ აქვს
+                      </div>
+                    ) : (
+                      <div className="space-y-1.5 max-h-56 overflow-y-auto">
+                        {selectedUserDetail.activeTasksList.map((t) => (
+                          <div
+                            key={t.id}
+                            onClick={() => onSelectTask && onSelectTask(t.id)}
+                            className="p-2 bg-white hover:bg-stone-100/70 rounded-lg border border-stone-200/80 flex items-center justify-between gap-2 text-xs cursor-pointer"
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="font-mono text-[10px] font-bold text-stone-400 shrink-0">
+                                #{t.taskNumber}
+                              </span>
+                              <span className="font-semibold text-stone-900 truncate">
+                                {t.title}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-stone-100 text-stone-700">
+                                {TASK_STATUS_LABELS[t.status]?.label || t.status}
+                              </span>
+                              {t.deadline && (
+                                <span
+                                  className={`text-[10px] font-bold ${
+                                    isTaskOverdue(t.deadline, t.status)
+                                      ? "text-rose-600"
+                                      : "text-stone-500"
+                                  }`}
+                                >
+                                  {formatGeorgianDate(t.deadline)}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 4. QA Runs */}
+                  <div className="p-3.5 rounded-xl bg-teal-50/30 border border-teal-200/70 space-y-2">
+                    <div className="text-xs font-black text-teal-900 flex items-center justify-between">
+                      <span className="flex items-center gap-1.5">
+                        <History size={14} className="text-teal-600" />
+                        <span>ჩატარებული QA ტესტები</span>
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-teal-100 text-teal-800 text-[10px]">
+                        {selectedUserDetail.userQaRuns.length}
+                      </span>
+                    </div>
+
+                    {selectedUserDetail.userQaRuns.length === 0 ? (
+                      <div className="py-4 text-center text-[11px] text-stone-400">
+                        ამ პერიოდში QA ტესტები არ ჩაუტარებია
+                      </div>
+                    ) : (
+                      <div className="space-y-1.5 max-h-56 overflow-y-auto">
+                        {selectedUserDetail.userQaRuns.map((r) => (
+                          <div
+                            key={r.id}
+                            onClick={() => onSelectTask && onSelectTask(r.taskId)}
+                            className="p-2 bg-white hover:bg-teal-50/40 rounded-lg border border-stone-200/80 flex items-center justify-between gap-2 text-xs cursor-pointer"
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span
+                                className={`px-1.5 py-0.5 rounded text-[9px] font-black shrink-0 ${
+                                  r.verdict === "PASSED"
+                                    ? "bg-emerald-100 text-emerald-800"
+                                    : "bg-rose-100 text-rose-800"
+                                }`}
+                              >
+                                {r.verdict === "PASSED" ? "✓ გაიარა" : "✕ ჩავარდა"}
+                              </span>
+                              <span className="font-semibold text-stone-900 truncate">
+                                {r.taskTitle}
+                              </span>
+                            </div>
+                            <span className="text-[10px] text-stone-500 shrink-0">
+                              {r.passedCount}/{r.totalCount} · {formatTbilisiDateTime(r.createdAt)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
             )}
           </div>
 
           {/* Attention List: Overdue + Due Soon */}
-          {(metrics.overdue > 0 || metrics.dueSoon > 0) && (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {(metrics.overdue > 0 || metrics.dueSoonTasksList.length > 0) && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               {metrics.overdue > 0 && (
-                <div className="p-5 bg-white rounded-2xl border border-rose-200 shadow-2xs">
-                  <div className="flex items-center gap-2 mb-3">
-                    <AlertCircle size={16} className="text-rose-600" />
-                    <h3 className="text-sm font-black text-stone-900 tracking-tight">
-                      ვადაგადაცილებული ტასკები ({metrics.overdue})
+                <div className="p-4 bg-white rounded-2xl border border-rose-200 shadow-2xs space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-black text-rose-800 uppercase tracking-wider flex items-center gap-1.5">
+                      <AlertCircle size={14} className="text-rose-600" />
+                      <span>გადაცილებული ტასკები ({metrics.overdue})</span>
                     </h3>
                   </div>
-                  <div className="space-y-2 max-h-64 overflow-y-auto">
-                    {metrics.overdueTasks.map((t) => (
+                  <div className="space-y-1.5 max-h-60 overflow-y-auto">
+                    {metrics.overdueTasksList.map((t) => (
                       <div
                         key={t.id}
                         onClick={() => onSelectTask && onSelectTask(t.id)}
-                        className="flex items-center justify-between p-2.5 rounded-xl bg-rose-50/50 hover:bg-rose-50 border border-rose-100 transition-colors cursor-pointer text-xs gap-2"
+                        className="flex items-center justify-between p-2 rounded-xl bg-rose-50/50 hover:bg-rose-50 border border-rose-100 cursor-pointer text-xs gap-2"
                       >
                         <div className="flex items-center gap-2 min-w-0">
-                          <span className="font-mono text-stone-400 font-bold shrink-0">
+                          <span className="font-mono text-rose-400 font-bold shrink-0">
                             #{t.taskNumber}
                           </span>
                           <span className="font-bold text-stone-900 truncate">{t.title}</span>
                         </div>
-                        <span className="text-[11px] font-bold text-rose-700 bg-rose-100/80 px-2 py-0.5 rounded-md shrink-0">
+                        <span className="text-[10px] font-bold text-rose-700 bg-rose-100 px-2 py-0.5 rounded shrink-0">
                           {formatGeorgianDate(t.deadline)}
                         </span>
                       </div>
@@ -1225,20 +1144,20 @@ export function ReportsDashboard({
                 </div>
               )}
 
-              {metrics.dueSoon > 0 && (
-                <div className="p-5 bg-white rounded-2xl border border-amber-200 shadow-2xs">
-                  <div className="flex items-center gap-2 mb-3">
-                    <Clock size={16} className="text-amber-600" />
-                    <h3 className="text-sm font-black text-stone-900 tracking-tight">
-                      უახლოესი დედლაინები — 7 დღე ({metrics.dueSoon})
+              {metrics.dueSoonTasksList.length > 0 && (
+                <div className="p-4 bg-white rounded-2xl border border-amber-200 shadow-2xs space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-black text-amber-800 uppercase tracking-wider flex items-center gap-1.5">
+                      <Clock size={14} className="text-amber-600" />
+                      <span>უახლოეს 7 დღეში ({metrics.dueSoonTasksList.length})</span>
                     </h3>
                   </div>
-                  <div className="space-y-2 max-h-64 overflow-y-auto">
-                    {metrics.dueSoonTasks.map((t) => (
+                  <div className="space-y-1.5 max-h-60 overflow-y-auto">
+                    {metrics.dueSoonTasksList.map((t) => (
                       <div
                         key={t.id}
                         onClick={() => onSelectTask && onSelectTask(t.id)}
-                        className="flex items-center justify-between p-2.5 rounded-xl bg-amber-50/40 hover:bg-amber-50 border border-amber-100 transition-colors cursor-pointer text-xs gap-2"
+                        className="flex items-center justify-between p-2 rounded-xl bg-amber-50/40 hover:bg-amber-50 border border-amber-100 cursor-pointer text-xs gap-2"
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <span className="font-mono text-stone-400 font-bold shrink-0">
@@ -1246,7 +1165,7 @@ export function ReportsDashboard({
                           </span>
                           <span className="font-bold text-stone-900 truncate">{t.title}</span>
                         </div>
-                        <span className="text-[11px] font-bold text-amber-800 bg-amber-100/80 px-2 py-0.5 rounded-md shrink-0">
+                        <span className="text-[10px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded shrink-0">
                           {formatGeorgianDate(t.deadline)}
                         </span>
                       </div>
@@ -1256,151 +1175,102 @@ export function ReportsDashboard({
               )}
             </div>
           )}
-        </>
-      )}
-
-      {activeTab === "team_projects" && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Projects Progress */}
-          <div className="p-5 bg-white rounded-2xl border border-stone-200/90 shadow-2xs">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-black text-stone-900 tracking-tight flex items-center gap-2">
-                <Folder size={16} className="text-orange-600" />
-                <span>პროექტების დეტალური მიმდინარეობა</span>
-              </h3>
-              <span className="text-xs text-stone-400 font-semibold">
-                {projectStats.length} პროექტი
-              </span>
-            </div>
-
-            <div className="space-y-3.5">
-              {projectStats.map((p) => (
-                <div
-                  key={p.id}
-                  className="p-3.5 bg-stone-50/70 rounded-xl border border-stone-200/60"
-                >
-                  <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <span className="text-xs font-bold text-stone-900 truncate">{p.name}</span>
-                    <span className="text-xs font-extrabold text-stone-700">{p.progress}%</span>
-                  </div>
-                  <div className="w-full h-2 bg-stone-200 rounded-full overflow-hidden mb-2">
-                    <div
-                      className="h-full bg-orange-500 rounded-full transition-all duration-300"
-                      style={{ width: `${p.progress}%` }}
-                    />
-                  </div>
-                  <div className="flex items-center justify-between text-[11px] text-stone-500 flex-wrap gap-2">
-                    <span>
-                      სულ: <strong className="text-stone-800">{p.total}</strong> ტასკი •{" "}
-                      <strong className="text-emerald-700">{p.qaCount}</strong> QA გვერდი
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <span className="text-blue-700 font-bold">{p.inProgress} მიმდინარე</span>
-                      <span className="text-emerald-700 font-bold">{p.completed} შესრულდა</span>
-                      {p.overdue > 0 && (
-                        <span className="text-rose-600 font-bold">
-                          • {p.overdue} გადაცილებული
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              ))}
-              {projectStats.length === 0 && (
-                <div className="py-8 text-center text-xs text-stone-400">პროექტები არ არის</div>
-              )}
-            </div>
-          </div>
-
-          {/* Team Member Productivity */}
-          <div className="p-5 bg-white rounded-2xl border border-stone-200/90 shadow-2xs">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-black text-stone-900 tracking-tight flex items-center gap-2">
-                <Users size={16} className="text-blue-600" />
-                <span>გუნდის წევრების პროდუქტიულობა</span>
-              </h3>
-              <span className="text-xs text-stone-400 font-semibold">
-                {userStats.length} წევრი
-              </span>
-            </div>
-
-            <div className="space-y-3">
-              {userStats.map((u) => (
-                <div
-                  key={u.id}
-                  onClick={() => setSelectedUser(selectedUser === u.id ? "ALL" : u.id)}
-                  className={`p-3 rounded-xl border flex items-center justify-between gap-3 cursor-pointer transition-colors ${
-                    selectedUser === u.id
-                      ? "bg-orange-50/60 border-orange-300"
-                      : "bg-stone-50/70 border-stone-200/60 hover:bg-stone-100/70"
-                  }`}
-                  title="დააკლიკეთ ამ თანამშრომელზე ფილტრაციისთვის"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-full bg-stone-200 border border-white flex items-center justify-center text-xs font-extrabold text-stone-700 shrink-0 shadow-2xs">
-                      {u.name.charAt(0)}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold text-stone-900 truncate">{u.name}</div>
-                      <div className="text-[10px] text-stone-500 flex items-center gap-1.5 flex-wrap">
-                        <span>{u.inProgress} მიმდინარე</span>
-                        <span>•</span>
-                        <span>{u.completed} ტასკი</span>
-                        <span>•</span>
-                        <span className="text-blue-700 font-semibold">
-                          {u.completedSubtasks} ქვე-დავალება
-                        </span>
-                        <span>•</span>
-                        <span>ვადები: {u.onTimePct}%</span>
-                        {u.qaRunsCount > 0 && (
-                          <>
-                            <span>•</span>
-                            <span className="text-emerald-700 font-bold">
-                              {u.qaRunsCount} QA ტესტი
-                            </span>
-                          </>
-                        )}
-                        {u.overdue > 0 && (
-                          <>
-                            <span>•</span>
-                            <span className="text-rose-600 font-bold">{u.overdue} გადაცილებული</span>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-3 shrink-0">
-                    <div className="text-right">
-                      <div className="text-xs font-extrabold text-emerald-700">
-                        {u.completed} ტასკი
-                      </div>
-                      <div className="text-[9px] text-stone-400">
-                        შესრულებული ({u.progress}%)
-                      </div>
-                    </div>
-                    <div className="w-12 h-1.5 bg-stone-200 rounded-full overflow-hidden">
-                      <div
-                        className="h-full bg-emerald-500 rounded-full"
-                        style={{ width: `${u.progress}%` }}
-                      />
-                    </div>
-                  </div>
-                </div>
-              ))}
-              {userStats.length === 0 && (
-                <div className="py-8 text-center text-xs text-stone-400">
-                  თანამშრომლები არ არიან
-                </div>
-              )}
-            </div>
-          </div>
         </div>
       )}
 
+      {/* ========================================================= */}
+      {/* TAB 2: PROJECTS                                           */}
+      {/* ========================================================= */}
+      {activeTab === "projects" && (
+        <div className="p-5 bg-white rounded-2xl border border-stone-200/90 shadow-2xs space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-black text-stone-900 tracking-tight flex items-center gap-2">
+              <Folder size={16} className="text-orange-600" />
+              <span>პროექტების ანგარიში ({visibleProjectStats.length})</span>
+            </h3>
+            <label className="flex items-center gap-2 text-xs font-semibold text-stone-600 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={showEmptyProjects}
+                onChange={(e) => setShowEmptyProjects(e.target.checked)}
+                className="rounded border-stone-300"
+              />
+              <span>ცარიელი პროექტების ჩვენებაც</span>
+            </label>
+          </div>
+
+          {visibleProjectStats.length === 0 ? (
+            <div className="py-10 text-center text-xs text-stone-400">
+              ამ პერიოდში პროექტებზე ტასკები არ მოიძებნა
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {visibleProjectStats.map((p) => (
+                <div
+                  key={p.id}
+                  onClick={() => setSelectedProject(selectedProject === p.id ? "ALL" : p.id)}
+                  className={`p-3.5 rounded-xl border space-y-2 cursor-pointer transition-colors ${
+                    selectedProject === p.id
+                      ? "bg-orange-50/60 border-orange-300"
+                      : "bg-stone-50/70 border-stone-200/70 hover:bg-stone-100/70"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Folder
+                        size={14}
+                        fill="currentColor"
+                        style={{ color: p.color }}
+                        className="shrink-0"
+                      />
+                      <span className="text-xs font-extrabold text-stone-900 truncate">
+                        {p.name}
+                      </span>
+                    </div>
+                    <span className="text-xs font-black text-stone-800 shrink-0">
+                      {p.progress}%
+                    </span>
+                  </div>
+
+                  <div className="w-full h-1.5 bg-stone-200 rounded-full overflow-hidden">
+                    <div
+                      className="h-full rounded-full"
+                      style={{ width: `${p.progress}%`, backgroundColor: p.color }}
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between text-[11px] text-stone-600 font-medium flex-wrap gap-2">
+                    <div className="flex items-center gap-2">
+                      <span>სულ: <strong>{p.total}</strong></span>
+                      <span>•</span>
+                      <span className="text-emerald-700">დასრ.: <strong>{p.completed}</strong></span>
+                      <span>•</span>
+                      <span className="text-blue-700">მიმდ.: <strong>{p.inProgress}</strong></span>
+                      {p.overdue > 0 && (
+                        <>
+                          <span>•</span>
+                          <span className="text-rose-600 font-bold">ვადაგ.: {p.overdue}</span>
+                        </>
+                      )}
+                    </div>
+                    {p.qaCount > 0 && (
+                      <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                        QA: {p.qaCount} გვ.
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* TAB 3: QA TESTING                                         */}
+      {/* ========================================================= */}
       {activeTab === "qa" && (
-        <div className="space-y-6">
-          {/* QA Summary KPIs */}
+        <div className="space-y-5">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="p-4 bg-white rounded-2xl border border-stone-200/90 shadow-2xs">
               <div className="text-xs font-semibold text-stone-500 mb-1">QA გვერდები / ბლოკები</div>
@@ -1436,8 +1306,7 @@ export function ReportsDashboard({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Runs by Tester */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
             <div className="p-5 bg-white rounded-2xl border border-stone-200/90 shadow-2xs">
               <h3 className="text-sm font-black text-stone-900 mb-3 flex items-center gap-2">
                 <Users size={15} className="text-emerald-600" />
@@ -1468,7 +1337,6 @@ export function ReportsDashboard({
               </div>
             </div>
 
-            {/* Recent QA Runs Log */}
             <div className="lg:col-span-2 p-5 bg-white rounded-2xl border border-stone-200/90 shadow-2xs">
               <h3 className="text-sm font-black text-stone-900 mb-3 flex items-center gap-2">
                 <History size={15} className="text-blue-600" />
