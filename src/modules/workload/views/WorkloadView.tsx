@@ -126,16 +126,6 @@ export function WorkloadDashboard({
 
   const [workloads, setWorkloads] = useState<UserWorkloadItem[]>([]);
   const [conflicts, setConflicts] = useState<WorkloadConflict[]>([]);
-  const [dateHeaders, setDateHeaders] = useState<
-    {
-      date: string;
-      dayOfWeek: number;
-      isWeekend: boolean;
-      isWorking: boolean;
-      holidayName: string | null;
-      isToday: boolean;
-    }[]
-  >([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [localRefreshCounter, setLocalRefreshCounter] = useState(0);
@@ -204,7 +194,6 @@ export function WorkloadDashboard({
         if (active) {
           setWorkloads(data.workloads || []);
           setConflicts(data.conflicts || []);
-          setDateHeaders(data.dates || []);
           setError(null);
         }
       })
@@ -744,108 +733,55 @@ export function WorkloadDashboard({
         </div>
       )}
 
-      {/* 4. Desktop & Tablet Workload Matrix Grid (Calendar View) */}
-      <div className="bg-white rounded-2xl border border-stone-200/90 shadow-2xs overflow-hidden flex flex-col">
-        <div className="p-4 border-b border-stone-100 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <CalendarIcon size={16} className="text-orange-600" />
-            <h3 className="font-extrabold text-stone-900 text-xs uppercase tracking-wider">
-              სამუშაო განრიგის კალენდარული მატრიცა ({daysPeriod} დღე)
-            </h3>
-          </div>
-          <div className="flex items-center gap-3 text-[11px] font-semibold text-stone-500">
-            <span className="flex items-center gap-1">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-              <span>აქტიური</span>
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="w-2.5 h-2.5 rounded-full bg-stone-300" />
-              <span>მოლოდინში</span>
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
-              <span>შეჩერებული</span>
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
-              <span>დაბლოკილი</span>
-            </span>
-          </div>
+      {/* 4. Clear & Unified Team Workload Cards */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between gap-2 px-1">
+          <h3 className="font-extrabold text-stone-900 text-xs uppercase tracking-wider flex items-center gap-1.5">
+            <Users size={15} className="text-orange-600" />
+            <span>გუნდის წევრების დატვირთვა ({workloads.length})</span>
+          </h3>
+          <span className="text-[11px] text-stone-500 font-medium hidden sm:inline">
+            ვის რამდენი აქტიური დავალება აქვს და რა ვადები უახლოვდება
+          </span>
         </div>
 
-        {/* Scrollable Matrix Table */}
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left text-xs min-w-[768px]">
-            {/* Header Row: Dates */}
-            <thead>
-              <tr className="bg-stone-50/70 border-b border-stone-200">
-                <th className="p-3 font-extrabold text-stone-700 w-48 sticky left-0 bg-stone-50/95 z-10 border-r border-stone-200/80">
-                  გუნდის წევრი
-                </th>
-                {dateHeaders.map((dh) => (
-                  <th
-                    key={dh.date}
-                    className={`p-2.5 font-bold text-center border-r border-stone-200/70 ${
-                      dh.isWeekend || !dh.isWorking
-                        ? "bg-stone-100/60"
-                        : dh.isToday
-                        ? "bg-orange-50/40 text-orange-800"
-                        : "text-stone-700"
-                    }`}
-                  >
-                    <div className="text-[10px] text-stone-400 font-semibold uppercase">
-                      {getGeorgianDayName(dh.dayOfWeek)}
-                    </div>
-                    <div className="font-black text-xs text-stone-900 mt-0.5">
-                      {dh.date.substring(5)}
-                    </div>
-                    {dh.holidayName && (
-                      <div
-                        className="text-[9px] text-amber-800 bg-amber-100 rounded px-1 py-0.2 mt-0.5 truncate max-w-[85px] mx-auto"
-                        title={dh.holidayName}
-                      >
-                        {dh.holidayName}
-                      </div>
-                    )}
-                  </th>
-                ))}
-              </tr>
-            </thead>
+        {isLoading && workloads.length === 0 ? (
+          <div className="p-12 bg-white rounded-2xl border border-stone-200/90 text-center text-xs text-stone-400">
+            იტვირთება სამუშაო განრიგის მონაცემები...
+          </div>
+        ) : workloads.length === 0 ? (
+          <div className="p-12 bg-white rounded-2xl border border-stone-200/90 text-center text-xs text-stone-400">
+            მონაცემები არ მოიძებნა
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {workloads.map((item) => {
+              const statusBadge =
+                item.stats.overdueCount > 0
+                  ? { label: `გადაცილებული (${item.stats.overdueCount})`, cls: "bg-rose-50 text-rose-700 border-rose-200" }
+                  : item.stats.blockedCount > 0
+                  ? { label: `დაბლოკილი (${item.stats.blockedCount})`, cls: "bg-rose-50 text-rose-700 border-rose-200" }
+                  : item.stats.activeCount > 0
+                  ? { label: "მუშაობს", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" }
+                  : { label: "თავისუფალი", cls: "bg-stone-100 text-stone-600 border-stone-200" };
 
-            {/* Body: User Rows */}
-            <tbody className="divide-y divide-stone-100">
-              {isLoading && workloads.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={dateHeaders.length + 1}
-                    className="p-12 text-center text-xs text-stone-400"
-                  >
-                    იტვირთება სამუშაო განრიგის მონაცემები...
-                  </td>
-                </tr>
-              ) : workloads.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={dateHeaders.length + 1}
-                    className="p-12 text-center text-xs text-stone-400"
-                  >
-                    მონაცემები არ მოიძებნა
-                  </td>
-                </tr>
-              ) : (
-                workloads.map((item) => (
-                  <tr key={item.user.id} className="hover:bg-stone-50/50 transition-colors">
-                    {/* User Column */}
-                    <td className="p-3 sticky left-0 bg-white z-10 border-r border-stone-200/80 shadow-xs">
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-full bg-orange-600 text-white font-black text-xs flex items-center justify-center shrink-0 border border-white shadow-2xs">
+              return (
+                <div
+                  key={item.user.id}
+                  className="p-4 bg-white rounded-2xl border border-stone-200/90 shadow-2xs flex flex-col justify-between gap-3.5"
+                >
+                  <div className="space-y-3">
+                    {/* User Header */}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-9 h-9 rounded-full bg-orange-600 text-white font-black text-xs flex items-center justify-center shrink-0 border border-white shadow-2xs overflow-hidden">
                           {item.user.avatarUrl ? (
                             <Image
                               src={item.user.avatarUrl}
                               alt={item.user.name}
-                              width={32}
-                              height={32}
-                              className="w-full h-full rounded-full object-cover"
+                              width={36}
+                              height={36}
+                              className="w-full h-full object-cover"
                               unoptimized
                             />
                           ) : (
@@ -854,182 +790,88 @@ export function WorkloadDashboard({
                         </div>
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="font-extrabold text-stone-900 text-xs truncate">
+                            <span className="font-extrabold text-stone-900 text-xs sm:text-sm truncate">
                               {item.user.name}
                             </span>
                             <DepartmentBadge department={item.user.department} size="xs" />
                           </div>
-                          <div className="flex items-center gap-1 text-[10px] text-stone-400 mt-0.5 font-medium">
-                            <span>აქტიური: {item.stats.activeCount}</span>
-                            <span>•</span>
-                            <span>დაგეგმილი: {item.stats.plannedCount}</span>
+                          <div className="text-[10px] text-stone-400 font-medium truncate">
+                            {item.user.email}
                           </div>
                         </div>
                       </div>
-                    </td>
 
-                    {/* Day Cells */}
-                    {item.dateGrid.map((cell) => (
-                      <td
-                        key={cell.date}
-                        className={`p-2 border-r border-stone-100 align-top transition-colors ${
-                          cell.isWeekend || !cell.isWorking
-                            ? "bg-stone-50/40"
-                            : cell.isToday
-                            ? "bg-orange-50/15"
-                            : ""
-                        }`}
-                      >
-                        <div className="space-y-1.5 min-h-[48px]">
-                          {/* Overlap Conflict Pill */}
-                          {cell.hasConflict && (
-                            <div
-                              className="px-1.5 py-0.5 bg-amber-100/90 border border-amber-300 text-amber-900 text-[9px] font-bold rounded flex items-center gap-1 shadow-2xs"
-                              title={cell.conflictMessage || "პარალელური დავალებები"}
-                            >
-                              <AlertTriangle size={10} className="shrink-0 text-amber-600" />
-                              <span className="truncate">პარალელური ({(cell.assignments || []).length})</span>
-                            </div>
-                          )}
+                      <div className="flex items-center gap-1 shrink-0">
+                        <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${statusBadge.cls}`}>
+                          {statusBadge.label}
+                        </span>
+                      </div>
+                    </div>
 
-                          {/* Task Chips */}
-                          {(cell.assignments || []).map((task) => {
-                            const isSelected = selectedTaskId === task.id;
-                            const isQa = task.type === "QA";
-                            return (
-                              <div
-                                key={`${task.id}-${cell.date}`}
-                                onClick={() => onSelectTask(task.id)}
-                                className={`p-1.5 rounded-lg border text-[10px] cursor-pointer transition-all shadow-2xs ${
-                                  isSelected ? "ring-2 ring-orange-500 font-extrabold" : ""
-                                } ${
-                                  isQa
-                                    ? "bg-stone-100 text-stone-800 border-stone-300 hover:bg-stone-200/70"
-                                    : getAssignmentBadgeClass(task.userState)
-                                }`}
-                                title={`#${task.taskNumber} ${task.title} • სტატუსი: ${getUserStateLabel(
-                                  task.userState
-                                )}`}
-                              >
-                                <div className="flex items-center justify-between gap-1">
-                                  <div className="flex items-center gap-1 min-w-0">
-                                    {isQa && (
-                                      <span className="text-[8px] font-black px-1 rounded bg-stone-700 text-white uppercase shrink-0">
-                                        QA
-                                      </span>
-                                    )}
-                                    <span className="font-mono font-bold shrink-0">
-                                      #{task.taskNumber}
-                                    </span>
-                                  </div>
-                                  <span className="text-[8px] font-black uppercase px-1 rounded bg-white/70">
-                                    {getUserStateLabel(task.userState)}
-                                  </span>
-                                </div>
-                                <div className="font-bold truncate mt-0.5">
-                                  {isQa ? `ტესტირება: ${task.title}` : task.title}
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </td>
-                    ))}
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+                    {/* Clear Workload Metrics */}
+                    <div className="grid grid-cols-4 gap-1.5 text-center">
+                      <div className="p-2 bg-emerald-50/80 rounded-xl border border-emerald-100">
+                        <span className="text-[10px] text-emerald-800 font-bold block">აქტიური</span>
+                        <span className="text-sm font-black text-emerald-900">
+                          {item.stats.activeCount}
+                        </span>
+                      </div>
+                      <div className="p-2 bg-stone-50 rounded-xl border border-stone-200/70">
+                        <span className="text-[10px] text-stone-600 font-bold block">რიგში</span>
+                        <span className="text-sm font-black text-stone-900">
+                          {item.stats.queuedCount + item.stats.plannedCount}
+                        </span>
+                      </div>
+                      <div className="p-2 bg-amber-50/80 rounded-xl border border-amber-100">
+                        <span className="text-[10px] text-amber-800 font-bold block">შეჩერ.</span>
+                        <span className="text-sm font-black text-amber-900">
+                          {item.stats.pausedCount}
+                        </span>
+                      </div>
+                      <div className="p-2 bg-blue-50/70 rounded-xl border border-blue-100">
+                        <span className="text-[10px] text-blue-800 font-bold block">ქვე-დავ.</span>
+                        <span className="text-sm font-black text-blue-900">
+                          {item.stats.activeSubtasksCount}
+                        </span>
+                      </div>
+                    </div>
 
-      {/* 5. Mobile & Compact View: User Cards (for 390px / 320px) */}
-      <div className="lg:hidden space-y-4">
-        <h3 className="font-extrabold text-stone-900 text-xs uppercase tracking-wider flex items-center gap-1.5">
-          <Users size={14} className="text-orange-600" />
-          <span>გუნდის წევრების სამუშაო განრიგი</span>
-        </h3>
-
-        {workloads.map((item) => (
-          <div
-            key={item.user.id}
-            className="p-4 bg-white rounded-2xl border border-stone-200/90 shadow-2xs space-y-3"
-          >
-            {/* User header */}
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-full bg-orange-600 text-white font-black text-xs flex items-center justify-center">
-                  {item.user.name.charAt(0)}
-                </div>
-                <div>
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="font-extrabold text-stone-900 text-xs">
-                      {item.user.name}
-                    </span>
-                    <DepartmentBadge department={item.user.department} size="xs" />
-                  </div>
-                  <div className="text-[10px] text-stone-400 font-medium">
-                    {item.user.email}
+                    {/* Upcoming Deadlines */}
+                    {item.upcomingDeadlines.length > 0 ? (
+                      <div className="space-y-1.5 pt-0.5">
+                        <span className="text-[10px] font-bold text-stone-400 block uppercase">
+                          უახლოესი დედლაინები ({item.upcomingDeadlines.length}):
+                        </span>
+                        {item.upcomingDeadlines.slice(0, 3).map((ud) => (
+                          <div
+                            key={ud.id}
+                            onClick={() => onSelectTask(ud.id)}
+                            className={`p-2 rounded-xl border text-xs flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                              selectedTaskId === ud.id
+                                ? "bg-orange-50 border-orange-300 ring-2 ring-orange-500 font-extrabold"
+                                : "bg-stone-50/80 hover:bg-orange-50/50 border-stone-200/70"
+                            }`}
+                          >
+                            <span className="font-bold text-stone-900 truncate">
+                              #{ud.taskNumber} {ud.title}
+                            </span>
+                            <span className="text-[10px] font-bold text-orange-600 shrink-0">
+                              {formatGeorgianDateShort(ud.deadline)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="text-[11px] text-stone-400 italic py-1">
+                        ამ პერიოდში მოახლოებული დედლაინები არ აქვს
+                      </div>
+                    )}
                   </div>
                 </div>
-              </div>
-              {item.stats.hasOverlapWarning && (
-                <span className="px-2 py-0.5 bg-rose-50 text-rose-700 border border-rose-200 rounded-full text-[10px] font-bold">
-                  გადაკვეთა
-                </span>
-              )}
-            </div>
-
-            {/* Metric Chips */}
-            <div className="grid grid-cols-3 gap-2 text-center text-xs">
-              <div className="p-2 bg-emerald-50 rounded-xl border border-emerald-100">
-                <span className="text-[10px] text-emerald-800 font-bold block">აქტიური</span>
-                <span className="text-sm font-black text-emerald-900">
-                  {item.stats.activeCount}
-                </span>
-              </div>
-              <div className="p-2 bg-stone-50 rounded-xl border border-stone-200/70">
-                <span className="text-[10px] text-stone-600 font-bold block">მოლოდინში</span>
-                <span className="text-sm font-black text-stone-900">
-                  {item.stats.queuedCount}
-                </span>
-              </div>
-              <div className="p-2 bg-amber-50 rounded-xl border border-amber-100">
-                <span className="text-[10px] text-amber-800 font-bold block">შეჩერებული</span>
-                <span className="text-sm font-black text-amber-900">
-                  {item.stats.pausedCount}
-                </span>
-              </div>
-            </div>
-
-            {/* Upcoming Deadlines */}
-            {item.upcomingDeadlines.length > 0 && (
-              <div className="space-y-1.5 pt-1">
-                <span className="text-[10px] font-bold text-stone-400 block uppercase">
-                  უახლოესი დედლაინები ({item.upcomingDeadlines.length}):
-                </span>
-                {item.upcomingDeadlines.slice(0, 3).map((ud) => (
-                  <div
-                    key={ud.id}
-                    onClick={() => onSelectTask(ud.id)}
-                    className={`p-2 rounded-xl border text-xs flex items-center justify-between cursor-pointer transition-colors ${
-                      selectedTaskId === ud.id
-                        ? "bg-orange-50 border-orange-300 ring-2 ring-orange-500 font-extrabold"
-                        : "bg-stone-50 hover:bg-orange-50/50 border-stone-200/70"
-                    }`}
-                  >
-                    <span className="font-bold text-stone-900 truncate">
-                      #{ud.taskNumber} {ud.title}
-                    </span>
-                    <span className="text-[10px] font-bold text-orange-600 shrink-0">
-                      {formatGeorgianDateShort(ud.deadline)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
+              );
+            })}
           </div>
-        ))}
+        )}
       </div>
     </div>
   );

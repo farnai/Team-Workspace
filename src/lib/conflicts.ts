@@ -1,16 +1,20 @@
 import { getGeorgianHolidaysForYear, isDateWorkingDay } from "./calendar";
 import { formatGeorgianDate, formatGeorgianDateShort, getTbilisiTodayString } from "./date";
 
+function toTbilisiDateKey(dateInput: Date | string): string {
+  if (typeof dateInput === "string" && /^\d{4}-\d{2}-\d{2}/.test(dateInput)) {
+    return dateInput.slice(0, 10);
+  }
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Tbilisi",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(dateInput));
+}
+
 function getDaysOverdueTbilisi(deadline: Date | string, todayStr: string): number {
-  const targetStr =
-    typeof deadline === "string" && deadline.length >= 10
-      ? deadline.slice(0, 10)
-      : new Intl.DateTimeFormat("en-CA", {
-          timeZone: "Asia/Tbilisi",
-          year: "numeric",
-          month: "2-digit",
-          day: "2-digit",
-        }).format(new Date(deadline));
+  const targetStr = toTbilisiDateKey(deadline);
 
   if (targetStr >= todayStr) return 0;
   const [ty, tm, td] = todayStr.split("-").map(Number);
@@ -162,8 +166,14 @@ export function detectTaskConflicts(
   const taskCode = `SSP-${task.taskNumber || "?"}`;
   const { responsibleName, responsibleInfo } = getResponsibleAssigneeInfo(task);
 
-  // 1. Start date after deadline
-  if (taskStart && taskDeadline && taskStart > taskDeadline) {
+  // 1. Start date after deadline (compare Tbilisi calendar days, ignore same-day or completed/cancelled tasks)
+  if (
+    taskStart &&
+    taskDeadline &&
+    task.status !== "DONE" &&
+    task.status !== "CANCELLED" &&
+    toTbilisiDateKey(taskStart) > toTbilisiDateKey(taskDeadline)
+  ) {
     conflicts.push({
       type: "START_AFTER_DEADLINE",
       severity: "critical",
