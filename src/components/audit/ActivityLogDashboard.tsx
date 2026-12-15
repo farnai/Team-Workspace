@@ -31,9 +31,12 @@ import {
   Trash2,
   ClipboardCheck,
   XCircle,
+  Newspaper,
 } from "lucide-react";
 import { AuditAction, Role } from "@prisma/client";
 import { formatGeorgianDateShort } from "@/lib/dateUtils";
+import { getTbilisiTodayString } from "@/lib/date";
+import { TASK_STATUS_LABELS } from "@/lib/labels";
 
 interface AuditActor {
   id: string;
@@ -362,8 +365,9 @@ export function ActivityLogDashboard({
   const [selectedCategory, setSelectedCategory] = useState<string>("ALL");
   const [selectedActor, setSelectedActor] = useState<string>("ALL");
   const [selectedPeriod, setSelectedPeriod] = useState<string>("ALL");
-  const [viewMode, setViewMode] = useState<"timeline" | "table">("timeline");
+  const [viewMode, setViewMode] = useState<"newsfeed" | "timeline" | "table">("newsfeed");
   const [expandedEventId, setExpandedEventId] = useState<string | null>(null);
+  const [expandedActorCards, setExpandedActorCards] = useState<Record<string, boolean>>({});
   const [refreshTrigger, setRefreshTrigger] = useState<number>(0);
 
   // Fetch audit events on filter/refresh change
@@ -438,19 +442,27 @@ export function ActivityLogDashboard({
     });
   }, [events, selectedCategory]);
 
-  // Group events by Day for Timeline View
+  // Group events by Day (Asia/Tbilisi) for Timeline View
   const groupedEvents = useMemo(() => {
     const groups: { [dateLabel: string]: AuditEventItem[] } = {};
-    const today = new Date();
-    const todayStr = today.toISOString().split("T")[0];
-
-    const yesterday = new Date(today);
-    yesterday.setDate(yesterday.getDate() - 1);
-    const yesterdayStr = yesterday.toISOString().split("T")[0];
+    const todayStr = getTbilisiTodayString();
+    const [ty, tm, td] = todayStr.split("-").map(Number);
+    const yesterdayDate = new Date(Date.UTC(ty, tm - 1, td - 1, 12, 0, 0));
+    const yesterdayStr = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Tbilisi",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(yesterdayDate);
 
     filteredEvents.forEach((event) => {
       const eventDate = new Date(event.createdAt);
-      const dateKey = eventDate.toISOString().split("T")[0];
+      const dateKey = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Tbilisi",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(eventDate);
 
       let label = formatGeorgianDateShort(eventDate);
       if (dateKey === todayStr) {
@@ -467,6 +479,106 @@ export function ActivityLogDashboard({
 
     return Object.entries(groups);
   }, [filteredEvents]);
+
+  // Group events for Newsfeed View: Day -> Actor Card -> Task Group
+  const newsfeedDays = useMemo(() => {
+    return groupedEvents.map(([dateLabel, dayEvents]) => {
+      const actorMap = new Map<
+        string,
+        {
+          actor: AuditActor;
+          events: AuditEventItem[];
+          createdCount: number;
+          completedCount: number;
+          commentsCount: number;
+          taskGroups: Array<{
+            taskKey: string;
+            taskId: string | null;
+            taskNumber: number | null;
+            taskTitle: string;
+            isDeleted: boolean;
+            project: AuditTask["project"] | null;
+            events: AuditEventItem[];
+          }>;
+        }
+      >();
+
+      for (const ev of dayEvents) {
+        const actorId = ev.actor.id;
+        let actorEntry = actorMap.get(actorId);
+        if (!actorEntry) {
+          actorEntry = {
+            actor: ev.actor,
+            events: [],
+            createdCount: 0,
+            completedCount: 0,
+            commentsCount: 0,
+            taskGroups: [],
+          };
+          actorMap.set(actorId, actorEntry);
+        }
+        actorEntry.events.push(ev);
+
+        if (ev.action === AuditAction.TASK_CREATED) actorEntry.createdCount++;
+        if (
+          ev.action === AuditAction.SUBTASK_COMPLETED ||
+          (ev.action === AuditAction.STATUS_CHANGED && ev.newValues?.status === "DONE")
+        ) {
+          actorEntry.completedCount++;
+        }
+        if (
+          ev.action === AuditAction.COMMENT_ADDED ||
+          ev.action === AuditAction.DAILY_UPDATE_ADDED
+        ) {
+          actorEntry.commentsCount++;
+        }
+      }
+
+      for (const actorEntry of actorMap.values()) {
+        const tMap = new Map<string, (typeof actorEntry.taskGroups)[number]>();
+        for (const ev of actorEntry.events) {
+          const isDeleted = Boolean(ev.taskId && !ev.task) || ev.action === AuditAction.TASK_DELETED;
+          const title =
+            ev.task?.title ||
+            ev.newValues?.title ||
+            ev.oldValues?.title ||
+            (ev.entityType === "USER" ? "მომხმარებლის მართვა" : "სისტემური მოქმედება");
+          const taskNumber =
+            ev.task?.taskNumber ??
+            (typeof ev.oldValues?.taskNumber === "number" ? ev.oldValues.taskNumber : null);
+          const taskKey = ev.taskId
+            ? `task:${ev.taskId}`
+            : ev.entityType === "TASK"
+            ? `deleted:${ev.entityId}`
+            : `other:${title}`;
+
+          let tg = tMap.get(taskKey);
+          if (!tg) {
+            tg = {
+              taskKey,
+              taskId: ev.task?.id ?? null,
+              taskNumber,
+              taskTitle: title,
+              isDeleted,
+              project: ev.task?.project ?? null,
+              events: [],
+            };
+            tMap.set(taskKey, tg);
+          } else if (isDeleted) {
+            tg.isDeleted = true;
+          }
+          tg.events.push(ev);
+        }
+        actorEntry.taskGroups = Array.from(tMap.values());
+      }
+
+      return {
+        dateLabel,
+        totalCount: dayEvents.length,
+        actorCards: Array.from(actorMap.values()),
+      };
+    });
+  }, [groupedEvents]);
 
   // Format Time (HH:mm:ss)
   const formatTime = (isoString: string) => {
@@ -600,6 +712,17 @@ export function ActivityLogDashboard({
 
           {/* View mode toggle */}
           <div className="flex items-center bg-stone-100 p-0.5 rounded-xl border border-stone-200">
+            <button
+              onClick={() => setViewMode("newsfeed")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                viewMode === "newsfeed"
+                  ? "bg-white text-orange-700 shadow-2xs"
+                  : "text-stone-500 hover:text-stone-800"
+              }`}
+            >
+              <Newspaper size={14} />
+              <span>Newsfeed</span>
+            </button>
             <button
               onClick={() => setViewMode("timeline")}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
@@ -793,6 +916,244 @@ export function ActivityLogDashboard({
             <p className="text-xs text-stone-500 mt-1">
               მითითებული ფილტრებით აუდიტის მოვლენები არ არსებობს
             </p>
+          </div>
+        ) : viewMode === "newsfeed" ? (
+          /* ========================================================= */
+          /* GROUPED NEWSFEED VIEW (Day -> Actor Card -> Task Group)   */
+          /* ========================================================= */
+          <div className="max-w-4xl mx-auto space-y-6">
+            {newsfeedDays.map((day) => (
+              <div key={day.dateLabel} className="space-y-3">
+                {/* Day Header */}
+                <div className="sticky top-0 z-10 flex items-center gap-2 py-1 bg-[#F8F7F4]/95 backdrop-blur-xs">
+                  <span className="text-xs font-extrabold px-3 py-1 rounded-full bg-stone-200/80 text-stone-800 shadow-2xs">
+                    {day.dateLabel}
+                  </span>
+                  <div className="flex-1 h-px bg-stone-200" />
+                  <span className="text-[11px] text-stone-500 font-semibold">
+                    {day.actorCards.length} წევრი • {day.totalCount} მოქმედება
+                  </span>
+                </div>
+
+                {/* Actor Cards */}
+                <div className="space-y-3">
+                  {day.actorCards.map((card) => {
+                    const cardKey = `${day.dateLabel}:${card.actor.id}`;
+                    const isExpandedCard = Boolean(expandedActorCards[cardKey]);
+                    const totalCardEvents = card.events.length;
+                    const needsCollapse = totalCardEvents > 6;
+                    const visibleEventIds = new Set(
+                      (needsCollapse && !isExpandedCard
+                        ? card.events.slice(0, 6)
+                        : card.events
+                      ).map((e) => e.id)
+                    );
+
+                    return (
+                      <div
+                        key={cardKey}
+                        className="bg-white rounded-2xl border border-stone-200/90 shadow-2xs overflow-hidden"
+                      >
+                        {/* Actor Card Header */}
+                        <div className="px-4 py-3 bg-stone-50/80 border-b border-stone-200/70 flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            {card.actor.avatarUrl ? (
+                              <img
+                                src={card.actor.avatarUrl}
+                                alt={card.actor.name}
+                                className="w-8 h-8 rounded-full object-cover border border-stone-200 shrink-0"
+                              />
+                            ) : (
+                              <div className="w-8 h-8 rounded-full bg-orange-100 text-orange-700 flex items-center justify-center text-xs font-black border border-orange-200 shrink-0">
+                                {card.actor.name.charAt(0)}
+                              </div>
+                            )}
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                {onInspectUser ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => onInspectUser(card.actor.id)}
+                                    className="text-xs sm:text-sm font-black text-stone-900 hover:text-orange-600 transition-colors cursor-pointer"
+                                    title="მომხმარებლის სრული ისტორია"
+                                  >
+                                    {card.actor.name}
+                                  </button>
+                                ) : (
+                                  <span className="text-xs sm:text-sm font-black text-stone-900">
+                                    {card.actor.name}
+                                  </span>
+                                )}
+                                {card.actor.role === "ADMIN" && (
+                                  <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">
+                                    Admin
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[11px] text-stone-500 font-medium">
+                                ბოლო მოქმედება: {formatTime(card.events[0].createdAt).slice(0, 5)}
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Actor Day Summary Pills */}
+                          <div className="flex items-center gap-1.5 flex-wrap text-[10px] font-bold">
+                            <span className="px-2 py-0.5 rounded-full bg-stone-200/70 text-stone-800">
+                              {totalCardEvents} მოქმედება
+                            </span>
+                            {card.createdCount > 0 && (
+                              <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+                                +{card.createdCount} შექმნა
+                              </span>
+                            )}
+                            {card.completedCount > 0 && (
+                              <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                {card.completedCount} დაასრულა
+                              </span>
+                            )}
+                            {card.commentsCount > 0 && (
+                              <span className="px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200">
+                                {card.commentsCount} კომენტარი
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Task Sub-groups inside Actor Card */}
+                        <div className="divide-y divide-stone-100">
+                          {card.taskGroups.map((tg) => {
+                            const visibleTaskEvents = tg.events.filter((e) =>
+                              visibleEventIds.has(e.id)
+                            );
+                            if (visibleTaskEvents.length === 0) return null;
+
+                            return (
+                              <div key={tg.taskKey} className="px-4 py-3 space-y-2">
+                                {/* Task Heading */}
+                                <div className="flex items-center justify-between gap-2 flex-wrap">
+                                  <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                                    {tg.project && (
+                                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-stone-50 border border-stone-200/80 text-[10px] font-semibold text-stone-600 shrink-0">
+                                        <Folder
+                                          size={10}
+                                          fill="currentColor"
+                                          style={{ color: tg.project.color || "#EA580C" }}
+                                        />
+                                        <span>{tg.project.name}</span>
+                                      </span>
+                                    )}
+                                    {tg.taskId ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => onSelectTask(tg.taskId!)}
+                                        className="text-xs font-extrabold text-stone-900 hover:text-orange-600 transition-colors cursor-pointer text-left flex items-center gap-1"
+                                      >
+                                        {tg.taskNumber && (
+                                          <span className="font-mono text-[11px] text-stone-500">
+                                            #{tg.taskNumber}
+                                          </span>
+                                        )}
+                                        <span>{tg.taskTitle}</span>
+                                      </button>
+                                    ) : (
+                                      <span className="text-xs font-extrabold text-stone-600 flex items-center gap-1.5">
+                                        {tg.taskNumber && (
+                                          <span className="font-mono text-[11px] text-stone-400">
+                                            #{tg.taskNumber}
+                                          </span>
+                                        )}
+                                        <span className={tg.isDeleted ? "line-through" : ""}>
+                                          {tg.taskTitle}
+                                        </span>
+                                        {tg.isDeleted && (
+                                          <span className="px-1.5 py-0.2 rounded bg-rose-50 text-rose-600 border border-rose-200 text-[10px] font-bold">
+                                            წაშლილია
+                                          </span>
+                                        )}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+
+                                {/* Actions under this Task */}
+                                <div className="space-y-1.5 pl-2 border-l-2 border-stone-200/80">
+                                  {visibleTaskEvents.map((ev) => {
+                                    const meta = ACTION_MAP[ev.action] || {
+                                      label: ev.action,
+                                      category: "system",
+                                      colorClass: "text-stone-700 border-stone-200",
+                                      bgClass: "bg-stone-100 text-stone-700",
+                                      icon: Layers,
+                                    };
+                                    const oldStatus = ev.oldValues?.status;
+                                    const newStatus = ev.newValues?.status;
+
+                                    return (
+                                      <div
+                                        key={ev.id}
+                                        className="flex flex-wrap items-center gap-2 text-xs py-0.5"
+                                      >
+                                        <span className="font-mono text-[10px] text-stone-400 shrink-0">
+                                          {formatTime(ev.createdAt).slice(0, 5)}
+                                        </span>
+                                        <span
+                                          className={`px-1.5 py-0.5 rounded border text-[10px] font-bold shrink-0 ${meta.bgClass} ${meta.colorClass}`}
+                                        >
+                                          {meta.label}
+                                        </span>
+                                        {ev.action === AuditAction.STATUS_CHANGED &&
+                                        oldStatus &&
+                                        newStatus ? (
+                                          <span className="inline-flex items-center gap-1 text-[11px] text-stone-600">
+                                            <span>
+                                              {TASK_STATUS_LABELS[
+                                                oldStatus as keyof typeof TASK_STATUS_LABELS
+                                              ]?.label || oldStatus}
+                                            </span>
+                                            <ArrowRight size={10} className="text-stone-400" />
+                                            <span className="font-bold text-stone-900">
+                                              {TASK_STATUS_LABELS[
+                                                newStatus as keyof typeof TASK_STATUS_LABELS
+                                              ]?.label || newStatus}
+                                            </span>
+                                          </span>
+                                        ) : ev.reason ? (
+                                          <span className="text-[11px] text-stone-600 break-words">
+                                            {ev.reason}
+                                          </span>
+                                        ) : null}
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        {/* Show More / Collapse Footer */}
+                        {needsCollapse && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedActorCards((prev) => ({
+                                ...prev,
+                                [cardKey]: !isExpandedCard,
+                              }))
+                            }
+                            className="w-full py-2 bg-stone-50 hover:bg-stone-100 border-t border-stone-200/70 text-[11px] font-bold text-orange-700 transition-colors cursor-pointer"
+                          >
+                            {isExpandedCard
+                              ? "აკეცვა"
+                              : `დანარჩენი ${totalCardEvents - 6} მოქმედების ნახვა`}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </div>
         ) : viewMode === "timeline" ? (
           /* ========================================================= */
