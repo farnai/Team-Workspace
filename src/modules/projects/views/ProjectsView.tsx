@@ -262,11 +262,11 @@ export function ProjectsView({
   };
 
   return (
-    <div className="flex-1 flex flex-col h-full overflow-hidden p-3 sm:p-5 lg:p-6 space-y-4">
+    <div className="flex-1 flex flex-col h-full overflow-hidden p-3 sm:p-4 space-y-3">
       {/* ========================================================= */}
       {/* 1. TOP HEADER BANNER                                      */}
       {/* ========================================================= */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3.5 sm:p-4 rounded-2xl border border-stone-200/90 shadow-2xs shrink-0">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 bg-white px-3.5 py-2.5 rounded-2xl border border-stone-200/90 shadow-2xs shrink-0">
         <div className="flex items-center gap-3">
           {activeProject ? (
             <button
@@ -344,15 +344,27 @@ export function ProjectsView({
               )}
             </>
           ) : (
-            isAdmin && (
-              <button
-                onClick={handleOpenCreateModal}
-                className="px-3.5 py-1.5 bg-orange-600 hover:bg-orange-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shadow-xs hover:shadow cursor-pointer"
-              >
-                <Plus size={14} strokeWidth={2.5} />
-                <span>ახალი პროექტი</span>
-              </button>
-            )
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <div className="relative flex-1 sm:w-56">
+                <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-stone-400" />
+                <input
+                  type="text"
+                  placeholder="პროექტების ძებნა..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full pl-8 pr-3 py-1.5 bg-stone-50 border border-stone-200 rounded-xl text-xs font-medium focus:outline-none focus:ring-1 focus:ring-blue-500"
+                />
+              </div>
+              {isAdmin && (
+                <button
+                  onClick={handleOpenCreateModal}
+                  className="px-3 py-1.5 bg-orange-600 hover:bg-orange-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shadow-xs hover:shadow cursor-pointer shrink-0"
+                >
+                  <Plus size={14} strokeWidth={2.5} />
+                  <span>ახალი პროექტი</span>
+                </button>
+              )}
+            </div>
           )}
         </div>
       </div>
@@ -556,173 +568,115 @@ export function ProjectsView({
         </div>
       ) : (
         /* ========================================================= */
-        /* VIEW B: ALL PROJECTS OVERVIEW LIST / GRID                */
+        /* VIEW B: ALL PROJECTS COMPACT GRID                         */
         /* ========================================================= */
-        <div className="flex-1 flex flex-col min-h-0 space-y-3">
-          {/* Search bar */}
-          <div className="relative w-full sm:w-72">
-            <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
-            <input
-              type="text"
-              placeholder="პროექტების ძებნა..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-8 pr-3 py-2 bg-white border border-stone-200 rounded-xl text-xs font-medium focus:outline-none focus:ring-1 focus:ring-blue-500 shadow-2xs"
-            />
-          </div>
+        <div className="flex-1 overflow-y-auto min-h-0">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5">
+            {filteredProjects.map((p) => {
+              const projectTasks = tasks.filter((t) => t.projectId === p.id && t.type !== "QA");
+              const qaTestsCount = tasks.filter((t) => t.projectId === p.id && t.type === "QA").length;
+              const totalTasks = projectTasks.length;
+              const completedTasks = projectTasks.filter((t) => t.status === "DONE").length;
+              const inProgressTasks = projectTasks.filter((t) => t.status === "IN_PROGRESS").length;
+              const overdueTasks = projectTasks.filter(
+                (t) => isTaskOverdue(t.deadline, t.status)
+              ).length;
 
-          {/* Projects Cards Grid */}
-          <div className="flex-1 overflow-y-auto min-h-0">
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredProjects.map((p) => {
-                const projectTasks = tasks.filter((t) => t.projectId === p.id && t.type !== "QA");
-                const qaTestsCount = tasks.filter((t) => t.projectId === p.id && t.type === "QA").length;
-                const totalTasks = projectTasks.length;
-                const completedTasks = projectTasks.filter((t) => t.status === "DONE").length;
-                const inProgressTasks = projectTasks.filter((t) => t.status === "IN_PROGRESS").length;
-                const overdueTasks = projectTasks.filter(
-                  (t) => isTaskOverdue(t.deadline, t.status)
-                ).length;
+              const color = p.color || "#EA580C";
 
-                const color = p.color || "#EA580C";
-
-                return (
-                  <div
-                    key={p.id}
-                    onClick={() => setSelectedProjectId(p.id)}
-                    className="p-5 bg-white rounded-2xl border border-stone-200/90 shadow-2xs hover:shadow-xs hover:border-stone-300 transition-all flex flex-col justify-between space-y-4 group cursor-pointer"
-                  >
-                    <div>
-                      {/* Header: Project Color Indicator, Name & Menu */}
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-center gap-2.5">
-                          <div
-                            className="w-10 h-10 rounded-xl text-white flex items-center justify-center font-bold text-sm shadow-xs shrink-0"
-                            style={{ backgroundColor: color }}
-                          >
-                            <Folder size={18} />
-                          </div>
-                          <div>
-                            <h3 className="font-extrabold text-stone-900 text-sm sm:text-base leading-snug group-hover:text-blue-600 transition-colors">
-                              {p.name}
-                            </h3>
-                            <span className="text-[11px] text-stone-400 font-medium">
-                              სულ: {totalTasks} დავალება
-                            </span>
-                          </div>
+              return (
+                <div
+                  key={p.id}
+                  onClick={() => setSelectedProjectId(p.id)}
+                  title={p.description || undefined}
+                  className="p-3 bg-white rounded-xl border border-stone-200/90 shadow-2xs hover:shadow-xs hover:border-stone-300 transition-all flex flex-col justify-between gap-2.5 group cursor-pointer"
+                >
+                  <div className="space-y-2">
+                    {/* Header: Project Color Indicator, Name & Menu */}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div
+                          className="w-7 h-7 rounded-lg text-white flex items-center justify-center shadow-2xs shrink-0"
+                          style={{ backgroundColor: color }}
+                        >
+                          <Folder size={14} />
                         </div>
+                        <h3 className="font-extrabold text-stone-900 text-xs sm:text-[13px] leading-snug group-hover:text-blue-600 transition-colors line-clamp-2">
+                          {p.name}
+                        </h3>
+                      </div>
 
-                        {/* Admin Action Buttons */}
-                        {isAdmin && (
-                          <div className="flex items-center gap-1 opacity-80 group-hover:opacity-100 transition-opacity">
+                      {/* Admin Action Buttons */}
+                      {isAdmin && (
+                        <div className="flex items-center gap-0.5 opacity-70 group-hover:opacity-100 transition-opacity shrink-0">
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleOpenEditModal(p);
+                            }}
+                            className="p-1 text-stone-400 hover:text-stone-700 hover:bg-stone-100 rounded-md transition-colors cursor-pointer"
+                            title="რედაქტირება"
+                          >
+                            <Edit2 size={12} />
+                          </button>
+                          {projects.length > 1 && (
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();
-                                handleOpenEditModal(p);
+                                setDeleteConfirmProject(p);
                               }}
-                              className="p-1.5 text-stone-400 hover:text-stone-700 hover:bg-stone-100 rounded-lg transition-colors cursor-pointer"
-                              title="რედაქტირება"
+                              className="p-1 text-stone-400 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-colors cursor-pointer"
+                              title="პროექტის წაშლა"
                             >
-                              <Edit2 size={13} />
+                              <Trash2 size={12} />
                             </button>
-                            {projects.length > 1 && (
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setDeleteConfirmProject(p);
-                                }}
-                                className="p-1.5 text-stone-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                                title="პროექტის წაშლა"
-                              >
-                                <Trash2 size={13} />
-                              </button>
-                            )}
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Description */}
-                      <p className="text-xs text-stone-500 mt-2.5 line-clamp-2 min-h-[32px]">
-                        {p.description || "პროექტის აღწერა მითითებული არ არის."}
-                      </p>
-
-                      {/* Metrics Pills */}
-                      <div className="grid grid-cols-4 gap-1.5 mt-3.5 text-center select-none">
-                        <div className="p-1.5 bg-stone-50 rounded-lg border border-stone-100">
-                          <span className="block text-xs font-black text-stone-800">
-                            {totalTasks}
-                          </span>
-                          <span className="block text-[9px] text-stone-400 font-bold uppercase">
-                            სულ
-                          </span>
+                          )}
                         </div>
-                        <div className="p-1.5 bg-blue-50/60 rounded-lg border border-blue-100">
-                          <span className="block text-xs font-black text-blue-700">
-                            {inProgressTasks}
-                          </span>
-                          <span className="block text-[9px] text-blue-600 font-bold uppercase">
-                            მიმდინარე
-                          </span>
-                        </div>
-                        <div className="p-1.5 bg-emerald-50/60 rounded-lg border border-emerald-100">
-                          <span className="block text-xs font-black text-emerald-700">
-                            {completedTasks}
-                          </span>
-                          <span className="block text-[9px] text-emerald-600 font-bold uppercase">
-                            დასრულდა
-                          </span>
-                        </div>
-                        <div
-                          className={`p-1.5 rounded-lg border ${
-                            overdueTasks > 0
-                              ? "bg-rose-50 border-rose-100"
-                              : "bg-stone-50 border-stone-100"
-                          }`}
-                        >
-                          <span
-                            className={`block text-xs font-black ${
-                              overdueTasks > 0 ? "text-rose-700" : "text-stone-400"
-                            }`}
-                          >
-                            {overdueTasks}
-                          </span>
-                          <span
-                            className={`block text-[9px] font-bold uppercase ${
-                              overdueTasks > 0 ? "text-rose-600" : "text-stone-400"
-                            }`}
-                          >
-                            ვადაგად.
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Bottom Action: ტასკების ნახვა + ხარისხის კონტროლი */}
-                    <div className="pt-2 border-t border-stone-100 flex items-center gap-2">
-                      <button
-                        onClick={() => setSelectedProjectId(p.id)}
-                        className="flex-1 py-2 px-2.5 bg-stone-50 hover:bg-stone-100 text-stone-800 hover:text-stone-900 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer border border-stone-200/60"
-                      >
-                        <Layers size={13} className="text-stone-500 shrink-0" />
-                        <span>ტასკები ({totalTasks})</span>
-                      </button>
-                      {onNavigateToQa && (
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onNavigateToQa(p.id);
-                          }}
-                          className="flex-1 py-2 px-2.5 bg-emerald-50/70 hover:bg-emerald-100 text-emerald-800 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer border border-emerald-200/70"
-                        >
-                          <CheckSquare size={13} className="text-emerald-600 shrink-0" />
-                          <span>QA ტესტები ({qaTestsCount})</span>
-                        </button>
                       )}
                     </div>
+
+                    {/* Compact Metrics Strip */}
+                    <div className="flex items-center justify-between gap-1 text-[10px] font-bold bg-stone-50/80 border border-stone-100 rounded-lg px-2 py-1 select-none">
+                      <span className="text-stone-700">
+                        სულ: <strong className="text-stone-900">{totalTasks}</strong>
+                      </span>
+                      <span className="text-blue-700">
+                        მიმდ: <strong>{inProgressTasks}</strong>
+                      </span>
+                      <span className="text-emerald-700">
+                        დასრ: <strong>{completedTasks}</strong>
+                      </span>
+                      <span className={overdueTasks > 0 ? "text-rose-600" : "text-stone-400"}>
+                        ვადაგ: <strong>{overdueTasks}</strong>
+                      </span>
+                    </div>
                   </div>
-                );
-              })}
-            </div>
+
+                  {/* Bottom Action: ტასკები + QA */}
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() => setSelectedProjectId(p.id)}
+                      className="flex-1 py-1 px-2 bg-stone-50 hover:bg-stone-100 text-stone-800 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 cursor-pointer border border-stone-200/70"
+                    >
+                      <Layers size={11} className="text-stone-500 shrink-0" />
+                      <span>ტასკები ({totalTasks})</span>
+                    </button>
+                    {onNavigateToQa && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onNavigateToQa(p.id);
+                        }}
+                        className="flex-1 py-1 px-2 bg-emerald-50/70 hover:bg-emerald-100 text-emerald-800 rounded-lg text-[11px] font-bold transition-all flex items-center justify-center gap-1 cursor-pointer border border-emerald-200/70"
+                      >
+                        <CheckSquare size={11} className="text-emerald-600 shrink-0" />
+                        <span>QA ({qaTestsCount})</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
